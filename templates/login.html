@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "partes/macros.html" as m %}
 
 {% block conteudo %}
 <section class="cartao cartao-estreito">
@@ -10,15 +11,14 @@
 
     <!-- "required" só dá retorno rápido; quem valida de verdade é o backend -->
     <form method="post" action="/login" class="formulario">
-        <label for="email">E-mail</label>
-        <input type="email" id="email" name="email" value="{{ email }}"
-               maxlength="120" autocomplete="username" required autofocus>
+        {{ m.campo("email", "E-mail", tipo="email", valor=email, obrigatorio=True,
+                   atributos={"maxlength": 120, "autocomplete": "username", "autofocus": True}) }}
+        {{ m.campo("senha", "Senha", tipo="password", obrigatorio=True,
+                   atributos={"autocomplete": "current-password"}) }}
 
-        <label for="senha">Senha</label>
-        <input type="password" id="senha" name="senha"
-               autocomplete="current-password" required>
-
-        <button type="submit" class="botao">Entrar</button>
+        <div class="acoes">
+            <button type="submit" class="botao">Entrar</button>
+        </div>
     </form>
 </section>
 {% endblock %}

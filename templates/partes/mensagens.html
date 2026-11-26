@@ -1,0 +1,7 @@
+{# Mensagens de retorno guardadas com adicionar_mensagem() (app/mensagens.py). #}
+{% for mensagem in pegar_mensagens(request) %}
+<div class="alerta alerta-{{ mensagem.tipo }}" role="status">
+    <span>{{ mensagem.texto }}</span>
+    <button type="button" class="alerta-fechar" data-fechar-alerta aria-label="Fechar">×</button>
+</div>
+{% endfor %}

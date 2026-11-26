@@ -1,0 +1,15 @@
+{# Menu lateral. Os itens vêm de app/menu.py, já filtrados pelas permissões do perfil. #}
+<nav id="menu" class="menu" aria-label="Menu principal">
+    {% for area, itens in itens_do_menu(usuario) %}
+    <p class="menu-area">{{ area }}</p>
+    <ul>
+        {% for item in itens %}
+        {% set atual = request.url.path == item.url %}
+        <li>
+            <a href="{{ item.url }}" class="{{ 'ativo' if atual }}"
+               {% if atual %}aria-current="page"{% endif %}>{{ item.titulo }}</a>
+        </li>
+        {% endfor %}
+    </ul>
+    {% endfor %}
+</nav>

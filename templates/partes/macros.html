@@ -1,0 +1,58 @@
+{#
+    Macros: pedaços de HTML reutilizáveis, como funções que devolvem HTML.
+    Assim todos os formulários e etiquetas do sistema ficam iguais.
+
+    Para usar numa página:
+        {% import "partes/macros.html" as m %}
+        {{ m.campo("nome", "Nome do produto", obrigatorio=True) }}
+#}
+
+{#
+    Campo de formulário com rótulo, ajuda e mensagem de erro.
+    - erro: texto vindo da validação do backend (deixa o campo vermelho)
+    - atributos: outros atributos do <input>, ex.: {"maxlength": 30, "data-codigo": ""}
+#}
+{% macro campo(nome, rotulo, tipo="text", valor="", erro=None, obrigatorio=False, ajuda=None, atributos={}) -%}
+<div class="campo{{ ' campo-com-erro' if erro }}">
+    <label for="{{ nome }}">
+        {{ rotulo }}{% if obrigatorio %} <span class="obrigatorio" title="Obrigatório">*</span>{% endif %}
+    </label>
+    <input type="{{ tipo }}" id="{{ nome }}" name="{{ nome }}"
+           value="{{ valor if valor is not none else '' }}"
+           {% if obrigatorio %}required{% endif %}
+           {% if erro %}aria-invalid="true" aria-describedby="{{ nome }}-erro"{% endif %}
+           {{ atributos | xmlattr }}>
+    {% if ajuda %}<small class="ajuda">{{ ajuda }}</small>{% endif %}
+    {% if erro %}<small class="erro-campo" id="{{ nome }}-erro">{{ erro }}</small>{% endif %}
+</div>
+{%- endmacro %}
+
+{#
+    Lista de opções (<select>).
+    - opcoes: lista de pares (valor, texto), ex.: [(1, "EcoFlex"), (2, "Brucke")]
+#}
+{% macro selecao(nome, rotulo, opcoes, selecionado=None, erro=None, obrigatorio=False, vazio="Selecione...") -%}
+<div class="campo{{ ' campo-com-erro' if erro }}">
+    <label for="{{ nome }}">
+        {{ rotulo }}{% if obrigatorio %} <span class="obrigatorio" title="Obrigatório">*</span>{% endif %}
+    </label>
+    <select id="{{ nome }}" name="{{ nome }}" {% if obrigatorio %}required{% endif %}
+            {% if erro %}aria-invalid="true" aria-describedby="{{ nome }}-erro"{% endif %}>
+        <option value="">{{ vazio }}</option>
+        {% for valor, texto in opcoes %}
+        <option value="{{ valor }}" {% if valor|string == selecionado|string %}selected{% endif %}>{{ texto }}</option>
+        {% endfor %}
+    </select>
+    {% if erro %}<small class="erro-campo" id="{{ nome }}-erro">{{ erro }}</small>{% endif %}
+</div>
+{%- endmacro %}
+
+{# Etiqueta colorida de status, ex.: {{ m.etiqueta(peca.status) }} → "Disponível" em verde #}
+{% macro etiqueta(codigo) -%}
+<span class="etiqueta etiqueta-{{ codigo }}">{{ codigo | rotulo }}</span>
+{%- endmacro %}
+
+{# Mensagem para tabela ou lista sem nenhum registro #}
+{% macro vazio(texto="Nenhum registro encontrado.") -%}
+<p class="estado-vazio">{{ texto }}</p>
+{%- endmacro %}

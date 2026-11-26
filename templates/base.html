@@ -7,26 +7,45 @@
     <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
 </head>
 <body>
+    <!-- Atalho para quem navega pelo teclado pular direto o menu -->
+    <a class="pular-menu" href="#conteudo">Pular para o conteúdo</a>
+
     <header class="topo">
+        {% if usuario %}
+        <!-- Só aparece no celular: abre e fecha o menu lateral (static/js/main.js) -->
+        <button type="button" class="botao-menu" data-alternar-menu
+                aria-controls="menu" aria-expanded="false">☰ Menu</button>
+        {% endif %}
+
         <a class="marca" href="/">Hibrix</a>
         <span class="subtitulo">Estoque híbrido</span>
+
         {% if usuario %}
         <!-- Logout por POST: um link GET poderia ser disparado por outro site -->
         <form method="post" action="/logout" class="sair">
-            <span>{{ usuario.nome }}</span>
+            <span class="usuario-nome">{{ usuario.nome }} · {{ usuario.perfil.nome }}</span>
             <button type="submit" class="botao-link">Sair</button>
         </form>
         {% endif %}
     </header>
 
-    <main class="conteudo">
-        {% block conteudo %}{% endblock %}
-    </main>
+    <div class="estrutura">
+        {% if usuario %}
+            {% include "partes/menu.html" %}
+        {% endif %}
+
+        <main id="conteudo" class="conteudo">
+            {% include "partes/mensagens.html" %}
+            {% block conteudo %}{% endblock %}
+        </main>
+    </div>
 
     <footer class="rodape">
         Hibrix · Projeto final UC2/UC3 · Jovem Programador
     </footer>
 
     <script src="{{ url_for('static', path='js/main.js') }}"></script>
+    <!-- Cada página pode acrescentar o próprio script aqui -->
+    {% block scripts %}{% endblock %}
 </body>
 </html>

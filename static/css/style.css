@@ -1,11 +1,38 @@
-/* Estilos gerais do Hibrix */
+/* ==========================================================================
+   Estilos do Hibrix
+
+   Organização do arquivo:
+   1. Variáveis (cores, espaços)   → mude aqui para mudar o sistema inteiro
+   2. Base (elementos HTML)
+   3. Layout (topo, menu lateral, conteúdo, rodapé)
+   4. Componentes (cartão, botões, formulários, tabelas, alertas, etiquetas)
+   5. Celular (telas estreitas)
+   ========================================================================== */
+
+/* 1. VARIÁVEIS ------------------------------------------------------------ */
 :root {
     --cor-fundo: #f4f5f7;
+    --cor-superficie: #ffffff;
     --cor-texto: #1f2933;
+    --cor-texto-suave: #5f6b7a;
     --cor-primaria: #1b6b5f;
+    --cor-primaria-escura: #14514a;
     --cor-borda: #d9dde3;
+
+    /* Cores de significado: fundo claro + texto escuro (bom contraste) */
+    --verde-fundo: #e6f4ea;    --verde-texto: #1e6b34;
+    --azul-fundo: #e5f0fb;     --azul-texto: #1a4f8a;
+    --amarelo-fundo: #fff6d6;  --amarelo-texto: #7a5a00;
+    --laranja-fundo: #fdeee0;  --laranja-texto: #8a4500;
+    --vermelho-fundo: #fdecea; --vermelho-texto: #8a1c13;
+    --roxo-fundo: #f0eafb;     --roxo-texto: #5a2d91;
+    --cinza-fundo: #eceef1;    --cinza-texto: #48525e;
+
+    --raio: 6px;
+    --largura-menu: 220px;
 }
 
+/* 2. BASE ----------------------------------------------------------------- */
 * { box-sizing: border-box; }
 
 body {
@@ -18,67 +45,267 @@ body {
     flex-direction: column;
 }
 
+h1 { font-size: 1.5rem; margin: 0 0 16px; }
+h2 { font-size: 1.15rem; margin: 24px 0 12px; }
+a { color: var(--cor-primaria); }
+
+/* Contorno visível ao navegar pelo teclado (acessibilidade) */
+:focus-visible { outline: 3px solid #7cc4b8; outline-offset: 2px; }
+
+/* 3. LAYOUT --------------------------------------------------------------- */
+.pular-menu {
+    position: absolute;
+    left: -9999px;
+}
+.pular-menu:focus { left: 8px; top: 8px; z-index: 10; background: #fff; padding: 8px; }
+
 .topo {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 12px;
-    padding: 14px 24px;
+    padding: 12px 24px;
     background: var(--cor-primaria);
     color: #fff;
 }
-
 .marca { color: #fff; font-size: 1.4rem; font-weight: 700; text-decoration: none; }
 .subtitulo { opacity: 0.8; font-size: 0.9rem; }
 
-.conteudo { flex: 1; width: 100%; max-width: 1100px; margin: 0 auto; padding: 24px; }
+.sair { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.usuario-nome { font-size: 0.9rem; }
 
-.cartao {
-    background: #fff;
-    border: 1px solid var(--cor-borda);
-    border-radius: 8px;
-    padding: 24px;
+.botao-menu { display: none; } /* só aparece no celular (seção 5) */
+
+/* Menu lateral + conteúdo lado a lado */
+.estrutura { flex: 1; display: flex; }
+
+.menu {
+    width: var(--largura-menu);
+    flex-shrink: 0;
+    background: var(--cor-superficie);
+    border-right: 1px solid var(--cor-borda);
+    padding: 12px 0;
+}
+.menu ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.menu-area {
+    margin: 12px 16px 4px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--cor-texto-suave);
+}
+.menu a {
+    display: block;
+    padding: 8px 16px;
+    color: var(--cor-texto);
+    text-decoration: none;
+    border-left: 3px solid transparent;
+}
+.menu a:hover { background: var(--cor-fundo); }
+.menu a.ativo {
+    border-left-color: var(--cor-primaria);
+    background: var(--verde-fundo);
+    font-weight: 600;
 }
 
-.status { font-size: 0.9rem; opacity: 0.8; }
+.conteudo { flex: 1; min-width: 0; max-width: 1100px; margin: 0 auto; padding: 24px; }
 
 .rodape { padding: 12px 24px; font-size: 0.8rem; text-align: center; opacity: 0.7; }
 
-/* Login e formulários */
+/* Título da página com botões à direita (ex.: "Produtos" + "Novo produto") */
+.cabecalho-pagina {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+.cabecalho-pagina h1 { margin: 0; }
+
+/* 4. COMPONENTES ---------------------------------------------------------- */
+
+/* Cartão: caixa branca que agrupa um conteúdo */
+.cartao {
+    background: var(--cor-superficie);
+    border: 1px solid var(--cor-borda);
+    border-radius: 8px;
+    padding: 24px;
+    margin-bottom: 16px;
+}
 .cartao-estreito { max-width: 420px; margin: 40px auto; }
 
-.formulario { display: flex; flex-direction: column; gap: 6px; }
-.formulario label { font-weight: 600; margin-top: 8px; }
-.formulario input {
-    padding: 10px;
-    border: 1px solid var(--cor-borda);
-    border-radius: 6px;
-    font-size: 1rem;
+/* Indicadores (ex.: valor do estoque por fornecedor) */
+.indicadores {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
 }
+.indicador {
+    background: var(--cor-superficie);
+    border: 1px solid var(--cor-borda);
+    border-radius: 8px;
+    padding: 16px;
+}
+.indicador-rotulo { font-size: 0.85rem; color: var(--cor-texto-suave); }
+.indicador-valor { font-size: 1.5rem; font-weight: 700; margin-top: 4px; }
 
+/* Botões */
 .botao {
     display: inline-block;
-    margin-top: 16px;
     padding: 10px 18px;
     background: var(--cor-primaria);
     color: #fff;
-    border: none;
-    border-radius: 6px;
+    border: 1px solid var(--cor-primaria);
+    border-radius: var(--raio);
     font-size: 1rem;
     text-decoration: none;
     cursor: pointer;
 }
+.botao:hover { background: var(--cor-primaria-escura); }
+.botao:disabled { opacity: 0.6; cursor: wait; }
+.botao-secundario { background: #fff; color: var(--cor-primaria); }
+.botao-secundario:hover { background: var(--cor-fundo); }
+.botao-perigo { background: var(--vermelho-texto); border-color: var(--vermelho-texto); }
+.botao-perigo:hover { background: #6d150e; }
+.botao-pequeno { padding: 4px 10px; font-size: 0.85rem; }
 
-/* Mensagens */
-.alerta { padding: 10px 12px; border-radius: 6px; }
-.alerta-erro { background: #fdecea; color: #8a1c13; border: 1px solid #f5c2bd; }
-
-/* Usuário logado e botão Sair no topo */
-.sair { margin-left: auto; display: flex; align-items: center; gap: 10px; }
-.botao-link {
+.botao-link { /* botão "Sair" do topo */
     background: none;
     border: 1px solid #fff;
     color: #fff;
-    border-radius: 6px;
+    border-radius: var(--raio);
     padding: 4px 10px;
     cursor: pointer;
+}
+
+/* Formulários (usados pelas macros campo() e selecao()) */
+.formulario { display: flex; flex-direction: column; gap: 14px; }
+.formulario-grade { /* campos lado a lado em telas largas */
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+}
+.campo { display: flex; flex-direction: column; gap: 4px; }
+.campo label { font-weight: 600; }
+.campo input,
+.campo select,
+.campo textarea {
+    padding: 10px;
+    border: 1px solid var(--cor-borda);
+    border-radius: var(--raio);
+    font-size: 1rem;
+    font-family: inherit;
+    background: #fff;
+}
+.obrigatorio { color: var(--vermelho-texto); }
+.ajuda { color: var(--cor-texto-suave); font-size: 0.85rem; }
+.campo-com-erro input,
+.campo-com-erro select,
+.campo-com-erro textarea { border-color: var(--vermelho-texto); }
+.erro-campo { color: var(--vermelho-texto); font-size: 0.85rem; }
+.acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+
+/* Barra de filtros acima das tabelas */
+.filtros { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 16px; }
+
+/* Tabelas: a .tabela-rolagem deixa a tabela rolar de lado no celular */
+.tabela-rolagem { overflow-x: auto; }
+.tabela {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--cor-superficie);
+}
+.tabela th,
+.tabela td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--cor-borda);
+    text-align: left;
+    vertical-align: middle;
+}
+.tabela th { font-size: 0.85rem; color: var(--cor-texto-suave); background: var(--cor-fundo); }
+.tabela tbody tr:hover { background: #fafbfc; }
+.tabela .numero { text-align: right; font-variant-numeric: tabular-nums; }
+
+.estado-vazio { padding: 24px; text-align: center; color: var(--cor-texto-suave); }
+
+/* Alertas e mensagens de retorno */
+.alerta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: var(--raio);
+    border: 1px solid transparent;
+    margin: 0 0 16px;
+}
+.alerta-sucesso { background: var(--verde-fundo); color: var(--verde-texto); border-color: #b9dfc4; }
+.alerta-erro { background: var(--vermelho-fundo); color: var(--vermelho-texto); border-color: #f5c2bd; }
+.alerta-aviso { background: var(--amarelo-fundo); color: var(--amarelo-texto); border-color: #f0dc95; }
+.alerta-fechar {
+    background: none;
+    border: none;
+    font-size: 1.2rem;
+    color: inherit;
+    cursor: pointer;
+}
+
+/* Etiquetas de status (macro etiqueta()). O nome da classe é o código do banco. */
+.etiqueta {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    white-space: nowrap;
+    background: var(--cinza-fundo);
+    color: var(--cinza-texto);
+}
+/* Peça */
+.etiqueta-disponivel, .etiqueta-apta    { background: var(--verde-fundo);    color: var(--verde-texto); }
+.etiqueta-reservada                     { background: var(--azul-fundo);     color: var(--azul-texto); }
+.etiqueta-avariada                      { background: var(--laranja-fundo);  color: var(--laranja-texto); }
+.etiqueta-bloqueada                     { background: var(--vermelho-fundo); color: var(--vermelho-texto); }
+/* Venda */
+.etiqueta-pendente, .etiqueta-a_definir { background: var(--amarelo-fundo);  color: var(--amarelo-texto); }
+.etiqueta-separada                      { background: var(--azul-fundo);     color: var(--azul-texto); }
+.etiqueta-pedida_fornecedor             { background: var(--roxo-fundo);     color: var(--roxo-texto); }
+.etiqueta-cancelada                     { background: var(--vermelho-fundo); color: var(--vermelho-texto); }
+/* Origem do envio: interno x drop (o principal da lista "Envios de amanhã") */
+.etiqueta-interno                       { background: var(--verde-fundo);    color: var(--verde-texto); }
+.etiqueta-drop                          { background: var(--roxo-fundo);     color: var(--roxo-texto); }
+/* enviada, vendida_balcao e concluida ficam no cinza padrão (processo encerrado) */
+
+/* 5. CELULAR -------------------------------------------------------------- */
+@media (max-width: 800px) {
+    .topo { padding: 10px 16px; flex-wrap: wrap; }
+    .subtitulo, .usuario-nome { display: none; }
+
+    .botao-menu {
+        display: inline-block;
+        background: none;
+        border: 1px solid #fff;
+        color: #fff;
+        border-radius: var(--raio);
+        padding: 4px 10px;
+        cursor: pointer;
+    }
+
+    /* O menu fica escondido e abre por cima do conteúdo (classe "aberto", main.js) */
+    .estrutura { position: relative; }
+    .menu {
+        display: none;
+        position: absolute;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        z-index: 5;
+        box-shadow: 2px 0 8px rgba(0, 0, 0, 0.15);
+    }
+    .menu.aberto { display: block; }
+
+    .conteudo { padding: 16px; }
+    .cartao { padding: 16px; }
+    .cartao-estreito { margin: 16px auto; }
 }
