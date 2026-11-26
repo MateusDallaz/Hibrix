@@ -22,6 +22,15 @@ class ErroNegocio(Exception):
         self.erros = erros or {}
 
 
+class AcessoNegado(ErroNegocio):
+    """
+    O usuário tem a permissão da tela, mas a regra de nível não deixa fazer
+    esta ação (RN42 a RN44): mexer no próprio perfil, ou em usuário/perfil
+    de nível igual ou acima do seu. A rota responde 403 e registra no log
+    de segurança (tabela de erros do planejamento).
+    """
+
+
 class RegistroNaoEncontrado(ErroNegocio):
     """O id pedido não existe no banco. A rota responde 404."""
 

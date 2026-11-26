@@ -298,6 +298,19 @@ a { color: var(--cor-primaria); }
 .acoes-linha form { margin: 0; }
 .linha-inativa { color: var(--cor-texto-suave); }
 
+/* Caixas de permissões do perfil (T07), agrupadas por área */
+.permissoes { border: 1px solid var(--cor-borda); border-radius: var(--raio); padding: 12px 16px; margin: 0; }
+.permissoes legend { font-weight: 600; padding: 0 6px; }
+.permissoes-grade {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 16px;
+    margin-top: 8px;
+}
+.permissoes-area { display: flex; flex-direction: column; gap: 6px; }
+.permissoes-area label { display: flex; font-weight: normal; }
+.travada { color: var(--cor-texto-suave); }
+
 /* 5. CELULAR -------------------------------------------------------------- */
 @media (max-width: 800px) {
     .topo { padding: 10px 16px; flex-wrap: wrap; }

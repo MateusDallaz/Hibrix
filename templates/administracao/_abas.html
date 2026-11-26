@@ -1,0 +1,9 @@
+{# Abas da T07. Cada aba só aparece para quem tem a permissão dela (RN24). #}
+<nav class="abas" aria-label="Abas de administração">
+    {% if tem_permissao(usuario, "gerenciar_usuarios") %}
+    <a href="/administracao/usuarios" class="{{ 'ativo' if aba == 'usuarios' }}">Usuários</a>
+    {% endif %}
+    {% if tem_permissao(usuario, "gerenciar_perfis") %}
+    <a href="/administracao/perfis" class="{{ 'ativo' if aba == 'perfis' }}">Perfis</a>
+    {% endif %}
+</nav>

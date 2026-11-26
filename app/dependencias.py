@@ -59,6 +59,30 @@ def tem_permissao(usuario: Usuario, codigo: str) -> bool:
     return any(p.codigo == codigo for p in usuario.perfil.permissoes)
 
 
+def nivel_abaixo(usuario: Usuario, nivel_alvo: int) -> bool:
+    """
+    RN43: o usuário só gerencia usuários e perfis de nível ABAIXO do seu.
+    "Abaixo" na hierarquia é número MAIOR: 1 Desenvolvedor > 2 Administrador > 3.
+    Exemplo: Administrador (2) gerencia nível 3, mas não outro Administrador (2).
+    Isso também protege o Desenvolvedor (nível 1): ninguém está acima dele (RN42).
+    """
+    return nivel_alvo > usuario.perfil.nivel
+
+
+def negar_acesso(request: Request, usuario: Usuario, motivo: str, mensagem: str = None):
+    """
+    Registra a tentativa no log de segurança e responde 403. O log é gravado
+    numa transação própria, porque a ação foi recusada e não há nada a gravar
+    junto (RN53: tentativas que falham são registradas à parte).
+    """
+    with transacao() as sessao:
+        registrar_log(sessao, "seguranca", "acesso_negado", nivel="aviso",
+                      usuario_id=usuario.id, email_tentado=usuario.email,
+                      detalhes=f"{motivo} na rota {request.url.path}",
+                      ip=ip_do_cliente(request))
+    raise HTTPException(status_code=403, detail=mensagem or MSG_SEM_PERMISSAO)
+
+
 def exigir_permissao(codigo: str):
     """
     Cria a dependência que protege uma rota (RN24). Sem a permissão:
@@ -66,12 +90,7 @@ def exigir_permissao(codigo: str):
     """
     def verificar(request: Request, usuario: Usuario = Depends(usuario_logado)) -> Usuario:
         if not tem_permissao(usuario, codigo):
-            with transacao() as sessao:
-                registrar_log(sessao, "seguranca", "acesso_negado", nivel="aviso",
-                              usuario_id=usuario.id, email_tentado=usuario.email,
-                              detalhes=f"permissão {codigo} na rota {request.url.path}",
-                              ip=ip_do_cliente(request))
-            raise HTTPException(status_code=403, detail=MSG_SEM_PERMISSAO)
+            negar_acesso(request, usuario, f"permissão {codigo}")
         return usuario
 
     return verificar

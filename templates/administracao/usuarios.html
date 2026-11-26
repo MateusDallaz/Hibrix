@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% import "partes/macros.html" as m %}
+{% set aba = "usuarios" %}
+
+{% block conteudo %}
+<div class="cabecalho-pagina"><h1>Administração</h1></div>
+{% include "administracao/_abas.html" %}
+
+{% if erro_geral %}<p class="alerta alerta-erro">{{ erro_geral }}</p>{% endif %}
+
+<!-- Formulário: vazio = novo usuário; com id = edição (RF17) -->
+<section class="cartao">
+    <h2>{{ "Editar usuário" if form.id else "Novo usuário" }}</h2>
+    {% if not perfis %}
+    <p class="alerta alerta-aviso">Não há perfis ativos de nível abaixo do seu para atribuir.</p>
+    {% else %}
+    <form method="post" action="/administracao/usuarios/salvar" class="formulario">
+        <input type="hidden" name="id" value="{{ form.id or '' }}">
+        <div class="formulario-grade">
+            {{ m.campo("nome", "Nome", valor=form.nome, erro=erros.nome, obrigatorio=True,
+                       atributos={"maxlength": 100}) }}
+            {{ m.campo("email", "E-mail", tipo="email", valor=form.email, erro=erros.email,
+                       obrigatorio=True, atributos={"maxlength": 120, "autocomplete": "off"}) }}
+            {# A senha nunca é preenchida de volta na página #}
+            {{ m.campo("senha", "Senha" if not form.id else "Nova senha", tipo="password",
+                       erro=erros.senha, obrigatorio=not form.id,
+                       ajuda="Mínimo 5 caracteres e 1 caractere especial (RN48)"
+                             ~ ("; deixe em branco para manter a atual" if form.id else ""),
+                       atributos={"autocomplete": "new-password", "minlength": 5}) }}
+
+            {# RN42/RN43: só perfis ativos de nível abaixo do seu #}
+            {% set opcoes = [] %}
+            {% for p in perfis %}{% set _ = opcoes.append((p.id, p.nome ~ " (nível " ~ p.nivel ~ ")")) %}{% endfor %}
+            {{ m.selecao("perfil_id", "Perfil", opcoes, selecionado=form.perfil_id,
+                         erro=erros.perfil_id, obrigatorio=True) }}
+        </div>
+        <div class="acoes">
+            <button type="submit" class="botao">Salvar</button>
+            {% if form.id %}<a href="/administracao/usuarios" class="botao botao-secundario">Cancelar edição</a>{% endif %}
+        </div>
+    </form>
+    {% endif %}
+</section>
+
+<section class="cartao">
+    <h2>Usuários</h2>
+    <div class="tabela-rolagem">
+        <table class="tabela">
+            <thead>
+                <tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Situação</th><th>Ações</th></tr>
+            </thead>
+            <tbody>
+                {% for u in usuarios %}
+                <tr class="{{ 'linha-inativa' if not u.ativo }}">
+                    <td>{{ u.nome }}{% if u.id == usuario.id %} (você){% endif %}</td>
+                    <td>{{ u.email }}</td>
+                    <td>{{ u.perfil.nome }}</td>
+                    <td>{{ m.etiqueta("ativo" if u.ativo else "inativo") }}</td>
+                    <td>
+                        {# RN43: ações só para usuários de nível abaixo (o backend confere de novo) #}
+                        {% if nivel_abaixo(usuario, u.perfil.nivel) %}
+                        <div class="acoes-linha">
+                            <a href="/administracao/usuarios?editar={{ u.id }}" class="botao botao-secundario botao-pequeno">Editar</a>
+                            {% if u.ativo %}
+                            <form method="post" action="/administracao/usuarios/{{ u.id }}/inativar"
+                                  data-confirmar="Inativar {{ u.nome }}? Ele não conseguirá mais entrar no sistema.">
+                                <button type="submit" class="botao botao-secundario botao-pequeno">Inativar</button>
+                            </form>
+                            {% else %}
+                            <form method="post" action="/administracao/usuarios/{{ u.id }}/reativar">
+                                <button type="submit" class="botao botao-secundario botao-pequeno">Reativar</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                        {% else %}
+                        <span class="ajuda">—</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

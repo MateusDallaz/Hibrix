@@ -14,14 +14,9 @@ from app.jinja import templates
 from app.models import Usuario
 from app.services.auth_service import ErroLogin, autenticar
 from app.services.log_service import registrar_log
+from app.telas import url_da_tela
 
 router = APIRouter()
-
-# RN47: cada perfil tem uma tela inicial. Aqui fica o endereço de cada uma.
-TELAS_INICIAIS = {
-    "envios": "/envios",
-    "estoque": "/estoque",
-}
 
 
 def mostrar_login(request, erro=None, email="", status_code=200):
@@ -53,7 +48,7 @@ def fazer_login(request: Request, email: str = Form(""), senha: str = Form("")):
     request.session.clear()
     request.session["usuario_id"] = usuario.id
 
-    destino = TELAS_INICIAIS.get(usuario.perfil.tela_inicial, "/")
+    destino = url_da_tela(usuario.perfil.tela_inicial)  # RN47 (app/telas.py)
     # 303 faz o navegador abrir o destino com GET (não reenvia o formulário)
     return RedirectResponse(destino, status_code=303)
 

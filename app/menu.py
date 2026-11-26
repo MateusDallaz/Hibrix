@@ -16,6 +16,8 @@ MENU = [
     ("Estoque", "Estoque", "/estoque", "ver_estoque"),
     ("Cadastros", "Produtos", "/cadastros/produtos", "gerenciar_produtos"),
     ("Cadastros", "Fornecedores", "/cadastros/fornecedores", "gerenciar_fornecedores"),
+    ("Administração", "Usuários", "/administracao/usuarios", "gerenciar_usuarios"),
+    ("Administração", "Perfis", "/administracao/perfis", "gerenciar_perfis"),
 ]
 
 

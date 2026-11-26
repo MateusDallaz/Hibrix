@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% import "partes/macros.html" as m %}
+{% set aba = "perfis" %}
+
+{% block conteudo %}
+<div class="cabecalho-pagina"><h1>Administração</h1></div>
+{% include "administracao/_abas.html" %}
+
+{% if erro_geral %}<p class="alerta alerta-erro">{{ erro_geral }}</p>{% endif %}
+
+<!-- Formulário: vazio = novo perfil; com id = edição (RF18) -->
+<section class="cartao">
+    <h2>{{ "Editar perfil" if form.id else "Novo perfil" }}</h2>
+    {% if not niveis %}
+    <p class="alerta alerta-aviso">Não há nível abaixo do seu para criar perfis.</p>
+    {% else %}
+    <form method="post" action="/administracao/perfis/salvar" class="formulario">
+        <input type="hidden" name="id" value="{{ form.id or '' }}">
+        <div class="formulario-grade">
+            {{ m.campo("nome", "Nome do perfil", valor=form.nome, erro=erros.nome, obrigatorio=True,
+                       atributos={"maxlength": 50}) }}
+
+            {# RN43: só os níveis abaixo do seu #}
+            {% set opcoes_nivel = [] %}
+            {% for n in niveis %}{% set _ = opcoes_nivel.append((n, "Nível " ~ n)) %}{% endfor %}
+            {{ m.selecao("nivel", "Nível", opcoes_nivel, selecionado=form.nivel,
+                         erro=erros.nivel, obrigatorio=True) }}
+
+            {# RN47: o backend confere se o perfil tem permissão para abrir a tela escolhida #}
+            {% set opcoes_tela = [] %}
+            {% for codigo, tela in telas.items() %}{% set _ = opcoes_tela.append((codigo, tela.nome)) %}{% endfor %}
+            {{ m.selecao("tela_inicial", "Tela inicial", opcoes_tela, selecionado=form.tela_inicial,
+                         erro=erros.tela_inicial, obrigatorio=True) }}
+        </div>
+
+        <fieldset class="permissoes{{ ' campo-com-erro' if erros.permissoes }}">
+            <legend>Permissões</legend>
+            {% if erros.permissoes %}<p class="erro-campo">{{ erros.permissoes }}</p>{% endif %}
+            <p class="ajuda">
+                Permissões que você não possui aparecem travadas: você não pode concedê-las (RN44)
+                e, se o perfil já as tiver, elas são mantidas.
+            </p>
+            <div class="permissoes-grade">
+                {% for area, itens in catalogo %}
+                <div class="permissoes-area">
+                    <strong>{{ area }}</strong>
+                    {% for p in itens %}
+                    {% set pode = tem_permissao(usuario, p.codigo) %}
+                    <label class="campo-marcar{{ ' travada' if not pode }}">
+                        <input type="checkbox" name="permissoes" value="{{ p.codigo }}"
+                               {% if p.codigo in form.permissoes %}checked{% endif %}
+                               {% if not pode %}disabled{% endif %}>
+                        {{ p.descricao }}
+                    </label>
+                    {% endfor %}
+                </div>
+                {% endfor %}
+            </div>
+        </fieldset>
+
+        <div class="acoes">
+            <button type="submit" class="botao">Salvar</button>
+            {% if form.id %}<a href="/administracao/perfis" class="botao botao-secundario">Cancelar edição</a>{% endif %}
+        </div>
+    </form>
+    {% endif %}
+</section>
+
+<section class="cartao">
+    <h2>Perfis</h2>
+    <div class="tabela-rolagem">
+        <table class="tabela">
+            <thead>
+                <tr>
+                    <th>Nome</th><th class="numero">Nível</th><th>Tela inicial</th>
+                    <th class="numero">Permissões</th><th class="numero">Usuários ativos</th>
+                    <th>Situação</th><th>Ações</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in perfis %}
+                {% set ativos = p.usuarios | selectattr("ativo") | list | length %}
+                <tr class="{{ 'linha-inativa' if not p.ativo }}">
+                    <td>{{ p.nome }}{% if p.id == usuario.perfil_id %} (seu perfil){% endif %}</td>
+                    <td class="numero">{{ p.nivel }}</td>
+                    <td>{{ telas[p.tela_inicial].nome if p.tela_inicial in telas else p.tela_inicial }}</td>
+                    <td class="numero">{{ "todas" if p.nivel == 1 else p.permissoes | length }}</td>
+                    <td class="numero">{{ ativos }}</td>
+                    <td>{{ m.etiqueta("ativo" if p.ativo else "inativo") }}</td>
+                    <td>
+                        {# RN42 a RN44: nada no próprio perfil nem em nível igual ou acima #}
+                        {% if nivel_abaixo(usuario, p.nivel) %}
+                        <div class="acoes-linha">
+                            <a href="/administracao/perfis?editar={{ p.id }}" class="botao botao-secundario botao-pequeno">Editar</a>
+                            {% if p.ativo %}
+                            <form method="post" action="/administracao/perfis/{{ p.id }}/inativar"
+                                  data-confirmar="Inativar o perfil {{ p.nome }}?">
+                                <button type="submit" class="botao botao-secundario botao-pequeno">Inativar</button>
+                            </form>
+                            {% else %}
+                            <form method="post" action="/administracao/perfis/{{ p.id }}/reativar">
+                                <button type="submit" class="botao botao-secundario botao-pequeno">Reativar</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                        {% else %}
+                        <span class="ajuda">—</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}
