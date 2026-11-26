@@ -9,12 +9,16 @@ Regras dos produtos (RF03, RN01 a RN05, RN39).
 - RN04: fornecedor inativo não recebe produto novo. Produto com histórico
   (peças ou vendas) não é excluído, só inativado.
 - RN05: custo padrão maior que zero.
+- RN27: quem não tem "ver custos" não vê nem altera o custo padrão. Na edição
+  o custo atual é mantido; um produto novo precisa de custo, então só quem
+  tem a permissão consegue cadastrá-lo.
 """
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 
 from app.database import transacao
+from app.dependencias import tem_permissao
 from app.models import Fornecedor, Peca, Produto, Venda
 from app.services.erros import ErroNegocio, RegistroNaoEncontrado
 from app.services.log_service import aplicar_mudancas, registrar_log
@@ -76,11 +80,24 @@ def produto_com_codigo(sessao, codigo, ignorar_produto_id=None):
     return consulta.first()
 
 
+MSG_SEM_CUSTO = ("Cadastrar um produto novo exige informar o custo padrão. Peça a um "
+                 "usuário com a permissão \"ver custos e valor do estoque\".")
+
+
 def salvar_produto(formulario, usuario, ip, produto_id=None):
     """
     Cria (produto_id vazio) ou edita um produto.
     formulario: dicionário com os campos que vieram da tela.
     """
+    # RN27: sem "ver custos", o custo que veio da tela é ignorado (mesmo que
+    # alguém o envie montando a requisição à mão). Na edição vale o custo
+    # atual; produto novo não pode ser criado sem custo.
+    if not tem_permissao(usuario, "ver_custos"):
+        if not produto_id:
+            raise ErroNegocio(MSG_SEM_CUSTO)
+        atual = obter_produto(produto_id)
+        formulario = {**formulario, "custo_padrao": str(atual.custo_padrao)}
+
     dados, erros = validar_produto(
         formulario.get("codigo_interno"), formulario.get("codigo_fabricante"),
         formulario.get("nome"), formulario.get("fornecedor_id"), formulario.get("modelo"),

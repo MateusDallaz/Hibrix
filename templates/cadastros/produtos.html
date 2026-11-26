@@ -13,6 +13,13 @@
 <!-- Formulário: vazio = novo produto; com id = edição (RF03) -->
 <section class="cartao">
     <h2>{{ "Editar produto" if form.id else "Novo produto" }}</h2>
+    {% if not mostra_custo and not form.id %}
+    <!-- RN27: produto novo precisa de custo, que este perfil não pode ver (o backend também recusa) -->
+    <p class="alerta alerta-aviso">
+        Cadastrar um produto novo exige informar o custo padrão, que o seu perfil não pode ver.
+        Você pode editar os produtos existentes pelo botão "Editar" da lista.
+    </p>
+    {% else %}
     <form method="post" action="/cadastros/produtos/salvar" class="formulario" data-sugerir-encomenda>
         <input type="hidden" name="id" value="{{ form.id or '' }}">
         <div class="formulario-grade">
@@ -39,10 +46,13 @@
             {{ m.selecao("modelo", "Modelo", opcoes_modelo, selecionado=form.modelo,
                          erro=erros.modelo, vazio="Sem modelo") }}
 
+            {# RN27: sem "ver custos" o campo nem é enviado à página; na edição o backend mantém o custo atual #}
+            {% if mostra_custo %}
             {{ m.campo("custo_padrao", "Custo padrão (R$)", tipo="number", valor=form.custo_padrao,
                        erro=erros.custo_padrao, obrigatorio=True,
                        ajuda="Sugerido para cada peça nova; pode ser alterado na peça (RN05)",
                        atributos={"min": "0.01", "step": "0.01"}) }}
+            {% endif %}
         </div>
 
         <div class="campo campo-marcar">
@@ -60,6 +70,7 @@
             {% if form.id %}<a href="/cadastros/produtos" class="botao botao-secundario">Cancelar edição</a>{% endif %}
         </div>
     </form>
+    {% endif %}
 </section>
 
 <section class="cartao">
