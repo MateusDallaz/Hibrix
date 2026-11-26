@@ -21,6 +21,9 @@ DB_NAME = os.getenv("DB_NAME", "dallazem_hibrix")
 # Segurança
 SECRET_KEY = os.getenv("SECRET_KEY", "")
 PBKDF2_ITERACOES = int(os.getenv("PBKDF2_ITERACOES", "210000"))
+# True = o cookie de sessão só trafega por HTTPS. Na AlwaysData use true;
+# no computador local (http://127.0.0.1) use false, senão o login não funciona.
+COOKIE_SEGURO = os.getenv("COOKIE_SEGURO", "false").lower() == "true"
 
 # Mercado Livre (RF06)
 ML_CLIENT_ID = os.getenv("ML_CLIENT_ID", "")

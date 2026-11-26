@@ -42,3 +42,43 @@ body {
 .status { font-size: 0.9rem; opacity: 0.8; }
 
 .rodape { padding: 12px 24px; font-size: 0.8rem; text-align: center; opacity: 0.7; }
+
+/* Login e formulários */
+.cartao-estreito { max-width: 420px; margin: 40px auto; }
+
+.formulario { display: flex; flex-direction: column; gap: 6px; }
+.formulario label { font-weight: 600; margin-top: 8px; }
+.formulario input {
+    padding: 10px;
+    border: 1px solid var(--cor-borda);
+    border-radius: 6px;
+    font-size: 1rem;
+}
+
+.botao {
+    display: inline-block;
+    margin-top: 16px;
+    padding: 10px 18px;
+    background: var(--cor-primaria);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    font-size: 1rem;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+/* Mensagens */
+.alerta { padding: 10px 12px; border-radius: 6px; }
+.alerta-erro { background: #fdecea; color: #8a1c13; border: 1px solid #f5c2bd; }
+
+/* Usuário logado e botão Sair no topo */
+.sair { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.botao-link {
+    background: none;
+    border: 1px solid #fff;
+    color: #fff;
+    border-radius: 6px;
+    padding: 4px 10px;
+    cursor: pointer;
+}

@@ -77,6 +77,7 @@ source .venv/bin/activate       # Linux/Mac
 pip install -r requirements.txt
 
 # 3. Criar o .env a partir do modelo e preencher
+#    (SECRET_KEY é obrigatória: python -c "import secrets; print(secrets.token_hex(32))")
 copy .env.example .env          # Windows
 cp .env.example .env            # Linux/Mac
 

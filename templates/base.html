@@ -10,6 +10,13 @@
     <header class="topo">
         <a class="marca" href="/">Hibrix</a>
         <span class="subtitulo">Estoque híbrido</span>
+        {% if usuario %}
+        <!-- Logout por POST: um link GET poderia ser disparado por outro site -->
+        <form method="post" action="/logout" class="sair">
+            <span>{{ usuario.nome }}</span>
+            <button type="submit" class="botao-link">Sair</button>
+        </form>
+        {% endif %}
     </header>
 
     <main class="conteudo">

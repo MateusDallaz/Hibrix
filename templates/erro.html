@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+
+{% block conteudo %}
+<section class="cartao cartao-estreito">
+    <h1>Erro {{ codigo }}</h1>
+    <p class="alerta alerta-erro">{{ mensagem }}</p>
+    <p><a href="/">Voltar ao início</a></p>
+</section>
+{% endblock %}

@@ -17,11 +17,11 @@ O que ele faz:
 Tudo dos passos 2 a 5 roda em uma única transação: se algo falhar, nada é gravado.
 """
 import getpass
-import re
 
 from app.database import Base, engine, transacao
 from app.models import Fornecedor, Perfil, Permissao, Usuario
 from app.security import gerar_hash_senha
+from app.validations.usuario import email_valido, normalizar_email, senha_valida
 
 # Catálogo fixo de permissões (RN45): (código, descrição, área)
 PERMISSOES = [
@@ -53,11 +53,6 @@ PERFIS = [
 ]
 
 FORNECEDORES = ["EcoFlex", "Brucke", "Ymax"]
-
-
-def senha_valida(senha: str) -> bool:
-    """RN48: mínimo 5 caracteres e pelo menos 1 caractere especial."""
-    return len(senha) >= 5 and re.search(r"[^A-Za-z0-9]", senha) is not None
 
 
 def criar_tabelas():
@@ -97,9 +92,9 @@ def gravar_dados_iniciais(sessao):
     if sessao.query(Usuario).filter_by(perfil_id=dev.id).first() is None:
         print("\nCriando o usuário Desenvolvedor:")
         nome = input("Nome: ").strip()
-        email = input("E-mail: ").strip().lower()
+        email = normalizar_email(input("E-mail: "))
         senha = getpass.getpass("Senha (mín. 5 caracteres e 1 especial): ")
-        if not nome or "@" not in email or not senha_valida(senha):
+        if not nome or not email_valido(email) or not senha_valida(senha):
             raise ValueError("Dados inválidos para o Desenvolvedor. Nada foi gravado.")
         sessao.add(Usuario(nome=nome, email=email, senha_hash=gerar_hash_senha(senha),
                            perfil_id=dev.id, ativo=True))
