@@ -1,0 +1,20 @@
+# Ambiente e credenciais (RN41: nunca no GitHub)
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Planilhas reais com dados de compradores (só cópias com dados inventados vão para o repositório)
+*.xlsx
+*.csv
+!docs/modelos/*.xlsx
+!docs/modelos/*.csv
+
+# Editores e sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
