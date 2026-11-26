@@ -34,6 +34,9 @@ ROTULOS = {
     "manual": "Manual",
     # Condição na devolução (CONDICOES_DEVOLUCAO); "avariada" já está acima
     "apta": "Apta para venda",
+    # RN38: o que aparece para quem não tem "ver previsões" (reservada,
+    # avariada ou bloqueada viram só "Indisponível", sem o motivo)
+    "indisponivel": "Indisponível",
     # Situação de cadastros (campo ativo de fornecedores, produtos, usuários...)
     "ativo": "Ativo",
     "inativo": "Inativo",
@@ -43,3 +46,13 @@ ROTULOS = {
 def rotulo(codigo):
     """Texto de tela do código; se não estiver na lista, mostra o próprio código."""
     return ROTULOS.get(codigo, codigo)
+
+
+def moeda(valor):
+    """
+    Valor em reais no jeito brasileiro: 10216.77 → "R$ 10.216,77".
+    O Python formata com vírgula no milhar e ponto no decimal ("10,216.77");
+    aqui os dois são trocados.
+    """
+    texto = f"{valor or 0:,.2f}"
+    return "R$ " + texto.replace(",", "_").replace(".", ",").replace("_", ".")

@@ -16,6 +16,7 @@ MENU = [
     ("Vendas", "Vendas", "/vendas",
      ["sincronizar_vendas", "cadastrar_venda_manual", "alterar_status_venda"]),
     ("Estoque", "Estoque", "/estoque", ["ver_estoque"]),
+    ("Estoque", "Registrar devolução", "/estoque/devolucao", ["registrar_devolucao"]),
     ("Cadastros", "Produtos", "/cadastros/produtos", ["gerenciar_produtos"]),
     ("Cadastros", "Fornecedores", "/cadastros/fornecedores", ["gerenciar_fornecedores"]),
     ("Administração", "Usuários", "/administracao/usuarios", ["gerenciar_usuarios"]),

@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% import "partes/macros.html" as m %}
+{% import "estoque/_status_peca.html" as sp %}
+{% set mostra_custo = resumo is not none %}
+
+{% block conteudo %}
+<div class="cabecalho-pagina">
+    <h1>Estoque</h1>
+    {% if tem_permissao(usuario, "registrar_devolucao") %}
+    <a href="/estoque/devolucao" class="botao">Registrar devolução</a>
+    {% endif %}
+</div>
+
+{# RN18: alerta das peças bloqueadas pelo segundo retorno #}
+{% if bloqueadas %}
+<p class="alerta alerta-erro">
+    <span>{{ bloqueadas }} peça(s) bloqueada(s) por segundo retorno: possível dano ou incompatibilidade.
+    Elas não são reservadas até serem liberadas.</span>
+    <a href="/estoque?status=bloqueada">Ver bloqueadas</a>
+</p>
+{% endif %}
+
+{# RF14/RN20/RN27: valor do estoque só para quem pode ver custos #}
+{% if resumo %}
+<section class="cartao">
+    <h2>Valor do estoque</h2>
+    <div class="indicadores">
+        <div class="indicador">
+            <div class="indicador-rotulo">Total (disponíveis e reservadas)</div>
+            <div class="indicador-valor">{{ resumo.total | moeda }}</div>
+            <div class="ajuda">{{ resumo.unidades }} unidade(s)</div>
+        </div>
+        <div class="indicador">
+            <div class="indicador-rotulo">Avariadas e bloqueadas (fora do total)</div>
+            <div class="indicador-valor">{{ resumo.avarias_total | moeda }}</div>
+            <div class="ajuda">{{ resumo.avarias_unidades }} unidade(s)</div>
+        </div>
+    </div>
+    {% if resumo.fornecedores %}
+    <div class="tabela-rolagem">
+        <table class="tabela">
+            <thead>
+                <tr><th>Fornecedor</th><th class="numero">Unidades</th><th class="numero">Valor</th>
+                    <th class="numero">Avarias (un.)</th><th class="numero">Avarias (valor)</th></tr>
+            </thead>
+            <tbody>
+                {% for f in resumo.fornecedores %}
+                <tr>
+                    <td>{{ f.nome }}</td>
+                    <td class="numero">{{ f.unidades }}</td>
+                    <td class="numero">{{ f.valor | moeda }}</td>
+                    <td class="numero">{{ f.avarias_unidades }}</td>
+                    <td class="numero">{{ f.avarias_valor | moeda }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+{% endif %}
+
+<section class="cartao">
+    <h2>Peças</h2>
+    <form method="get" action="/estoque" class="filtros">
+        <div class="campo">
+            <label for="busca">Buscar</label>
+            <input type="search" id="busca" name="busca" value="{{ filtros.busca }}" placeholder="Código ou nome">
+        </div>
+        <div class="campo">
+            <label for="f_fornecedor">Fornecedor</label>
+            <select id="f_fornecedor" name="fornecedor">
+                <option value="">Todos</option>
+                {% for f in fornecedores %}
+                <option value="{{ f.id }}" {% if filtros.fornecedor == f.id %}selected{% endif %}>{{ f.nome }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        {# RN38: filtrar por status mostraria o motivo da indisponibilidade #}
+        {% if ve_detalhes %}
+        <div class="campo">
+            <label for="f_status">Status</label>
+            <select id="f_status" name="status">
+                <option value="em_estoque" {% if filtros.status == "em_estoque" %}selected{% endif %}>Na loja</option>
+                {% for s in lista_status %}
+                <option value="{{ s }}" {% if filtros.status == s %}selected{% endif %}>{{ s | rotulo }}</option>
+                {% endfor %}
+                <option value="todos" {% if filtros.status == "todos" %}selected{% endif %}>Todas (inclui as que saíram)</option>
+            </select>
+        </div>
+        {% endif %}
+        <button type="submit" class="botao botao-secundario">Filtrar</button>
+    </form>
+
+    {% if pecas %}
+    <div class="tabela-rolagem">
+        <table class="tabela">
+            <thead>
+                <tr>
+                    <th>Peça</th><th>Código interno</th><th>Código fabricante</th><th>Produto</th><th>Fornecedor</th>
+                    <th>Status</th>
+                    {% if ve_detalhes %}<th class="numero">Retornos</th>{% endif %}
+                    {% if mostra_custo %}<th class="numero">Custo</th>{% endif %}
+                    <th>Entrada</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in pecas %}
+                <tr>
+                    <td>{{ p.id }}</td>
+                    <td>{{ p.produto.codigo_interno }}</td>
+                    <td>{{ p.produto.codigo_fabricante }}</td>
+                    <td>{{ p.produto.nome }}</td>
+                    <td>{{ p.produto.fornecedor.nome }}</td>
+                    <td>{{ sp.status(p, ve_detalhes) }}</td>
+                    {% if ve_detalhes %}<td class="numero">{{ p.qtd_retornos }}</td>{% endif %}
+                    {% if mostra_custo %}<td class="numero">{{ p.custo | moeda }}</td>{% endif %}
+                    <td>{{ p.data_entrada.strftime("%d/%m/%Y") if p.data_entrada else "—" }}</td>
+                    <td><a href="/estoque/pecas/{{ p.id }}" class="botao botao-secundario botao-pequeno">Detalhe</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="ajuda">Mostrando até 500 peças.</p>
+    {% else %}
+        {{ m.vazio("Nenhuma peça encontrada.") }}
+    {% endif %}
+</section>
+{% endblock %}

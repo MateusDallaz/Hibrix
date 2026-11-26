@@ -11,7 +11,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app import config
 from app.jinja import templates
-from app.routes import administracao, auth, cadastros, envios, paginas, vendas
+from app.routes import administracao, auth, cadastros, envios, estoque, paginas, vendas
 
 # Sem SECRET_KEY qualquer pessoa conseguiria forjar o cookie de sessão.
 # Melhor a aplicação nem subir do que subir insegura.
@@ -40,6 +40,7 @@ app.include_router(cadastros.router)
 app.include_router(administracao.router)
 app.include_router(envios.router)
 app.include_router(vendas.router)
+app.include_router(estoque.router)
 
 MENSAGENS_ERRO = {
     404: "Página não encontrada.",

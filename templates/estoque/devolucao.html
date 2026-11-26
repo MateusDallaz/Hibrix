@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% import "partes/macros.html" as m %}
+
+{% block conteudo %}
+<div class="cabecalho-pagina">
+    <h1>Registrar devolução</h1>
+    <a href="/estoque" class="botao botao-secundario">Voltar ao estoque</a>
+</div>
+
+{% if erro_geral %}<p class="alerta alerta-erro">{{ erro_geral }}</p>{% endif %}
+
+<!-- Passo 1 (J2): buscar a venda de origem pelo número do pedido -->
+<section class="cartao">
+    <h2>1. Venda de origem</h2>
+    <form method="get" action="/estoque/devolucao" class="filtros">
+        <div class="campo">
+            <label for="busca_pedido">Número do pedido</label>
+            <input type="text" id="busca_pedido" name="pedido" value="{{ pedido }}"
+                   inputmode="numeric" maxlength="19" required>
+        </div>
+        <button type="submit" class="botao botao-secundario">Buscar</button>
+    </form>
+
+    {% if venda %}
+    <dl class="dados-peca">
+        <dt>Pedido</dt><dd>{{ venda.pedido_ml }}</dd>
+        <dt>Produto</dt>
+        <dd>{{ venda.produto.codigo_interno ~ " · " ~ venda.produto.nome if venda.produto else venda.sku_venda ~ " (SKU sem cadastro)" }}</dd>
+        <dt>Quantidade</dt><dd>{{ venda.quantidade }}</dd>
+        <dt>Envio</dt><dd>{{ m.etiqueta(venda.origem_envio) }}</dd>
+        {% if ja_devolvidas %}<dt>Já devolvidas</dt><dd>{{ ja_devolvidas }} unidade(s)</dd>{% endif %}
+    </dl>
+    {% endif %}
+</section>
+
+{% if venda %}
+<!-- Passo 2: dados da devolução -->
+<section class="cartao">
+    <h2>2. Dados da devolução</h2>
+    <form method="post" action="/estoque/devolucao" class="formulario">
+        <input type="hidden" name="pedido" value="{{ venda.pedido_ml }}">
+
+        {% if venda.origem_envio == "interno" %}
+        {# RN17: venda interna → voltam as mesmas unidades que saíram #}
+        <fieldset class="permissoes{{ ' campo-com-erro' if erros.pecas }}">
+            <legend>Peças que voltaram</legend>
+            {% if erros.pecas %}<p class="erro-campo">{{ erros.pecas }}</p>{% endif %}
+            {% if elegiveis %}
+                {% for p in elegiveis %}
+                <label class="campo-marcar">
+                    <input type="checkbox" name="pecas" value="{{ p.id }}"
+                           {% if p.id|string in form.marcadas or elegiveis|length == 1 %}checked{% endif %}>
+                    Peça {{ p.id }} ({{ p.qtd_retornos }} retorno(s) até agora{{ "; volta BLOQUEADA (RN18)" if p.qtd_retornos >= 1 }})
+                </label>
+                {% endfor %}
+            {% else %}
+                <p class="alerta alerta-aviso">Todas as peças desta venda já foram devolvidas.</p>
+            {% endif %}
+        </fieldset>
+        {% else %}
+        {# RN17: venda drop → unidade nova, com custo padrão sugerido #}
+        <p class="ajuda">Venda por dropshipping: a peça nunca esteve na loja, então será criada uma unidade nova com 1 retorno.</p>
+        <div class="formulario-grade">
+            {{ m.campo("quantidade", "Unidades que voltaram", tipo="number",
+                       valor=form.quantidade or (venda.quantidade - ja_devolvidas), erro=erros.quantidade,
+                       obrigatorio=True, atributos={"min": 1, "max": venda.quantidade - ja_devolvidas, "step": 1}) }}
+            {% if tem_permissao(usuario, "ver_custos") and venda.produto %}
+            {{ m.campo("custo", "Custo de cada unidade (R$)", tipo="number", valor=form.custo,
+                       erro=erros.custo, ajuda="Em branco: custo padrão do produto (" ~ (venda.produto.custo_padrao | moeda) ~ ")",
+                       atributos={"min": "0.01", "step": "0.01"}) }}
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="formulario-grade">
+            {{ m.campo("motivo", "Motivo", valor=form.motivo, erro=erros.motivo, obrigatorio=True,
+                       atributos={"maxlength": 200}) }}
+            {{ m.selecao("condicao", "Condição da peça", [("apta", "Apta para venda"), ("avariada", "Avariada")],
+                         selecionado=form.condicao, erro=erros.condicao, obrigatorio=True) }}
+        </div>
+        <div class="campo{{ ' campo-com-erro' if erros.descricao_avaria }}">
+            <label for="descricao_avaria">Descrição da avaria</label>
+            <textarea id="descricao_avaria" name="descricao_avaria" rows="3" maxlength="1000"
+                      placeholder="Ex.: 1 pç quebrada, dianteiro esquerdo">{{ form.descricao_avaria or "" }}</textarea>
+            <small class="ajuda">Obrigatória quando a condição é Avariada (RN16)</small>
+            {% if erros.descricao_avaria %}<small class="erro-campo">{{ erros.descricao_avaria }}</small>{% endif %}
+        </div>
+
+        <div class="acoes">
+            <button type="submit" class="botao">Registrar devolução</button>
+        </div>
+    </form>
+</section>
+{% endif %}
+{% endblock %}

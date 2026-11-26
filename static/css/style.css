@@ -275,6 +275,7 @@ a { color: var(--cor-primaria); }
 /* Origem do envio: interno x drop (o principal da lista "Envios de amanhã") */
 .etiqueta-interno                       { background: var(--verde-fundo);    color: var(--verde-texto); }
 .etiqueta-drop                          { background: var(--roxo-fundo);     color: var(--roxo-texto); }
+.etiqueta-indisponivel                  { background: var(--laranja-fundo);  color: var(--laranja-texto); }
 /* Situação de cadastro */
 .etiqueta-ativo                         { background: var(--verde-fundo);    color: var(--verde-texto); }
 /* enviada, vendida_balcao, concluida e inativo ficam no cinza padrão (encerrado) */
@@ -299,6 +300,25 @@ a { color: var(--cor-primaria); }
 .linha-inativa { color: var(--cor-texto-suave); }
 .linha-atrasada { background: var(--vermelho-fundo); } /* RN12: venda atrasada em destaque */
 .filtros-compacto { margin-bottom: 0; }
+
+/* T05: linha do tempo da peça */
+.linha-do-tempo { list-style: none; margin: 0; padding: 0 0 0 16px; border-left: 3px solid var(--cor-borda); }
+.linha-do-tempo li { position: relative; padding: 0 0 16px 12px; }
+.linha-do-tempo li::before {
+    content: "";
+    position: absolute;
+    left: -24px;
+    top: 4px;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--cor-primaria);
+}
+.linha-do-tempo li.evento-devolucao::before { background: var(--laranja-texto); }
+.linha-do-tempo .quando { font-size: 0.85rem; color: var(--cor-texto-suave); }
+.dados-peca { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.dados-peca dt { font-weight: 600; }
+.dados-peca dd { margin: 0; }
 
 /* Caixas de permissões do perfil (T07), agrupadas por área */
 .permissoes { border: 1px solid var(--cor-borda); border-radius: var(--raio); padding: 12px 16px; margin: 0; }

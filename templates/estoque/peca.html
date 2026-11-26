@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% import "partes/macros.html" as m %}
+{% import "estoque/_status_peca.html" as sp %}
+
+{% block conteudo %}
+<div class="cabecalho-pagina">
+    <h1>Peça {{ peca.id }}</h1>
+    <a href="/estoque" class="botao botao-secundario">Voltar ao estoque</a>
+</div>
+
+{% if ve_detalhes and peca.status == "bloqueada" %}
+<p class="alerta alerta-erro">
+    Peça bloqueada: voltou {{ peca.qtd_retornos }} vezes. Pode ter dano ou incompatibilidade.
+    Ela não é reservada até alguém confirmar a condição (RN18).
+</p>
+{% endif %}
+
+<section class="cartao">
+    <h2>Dados da unidade</h2>
+    <dl class="dados-peca">
+        <dt>Produto</dt><dd>{{ peca.produto.codigo_interno }} · {{ peca.produto.nome }}</dd>
+        <dt>Código do fabricante</dt><dd>{{ peca.produto.codigo_fabricante }}</dd>
+        <dt>Fornecedor</dt><dd>{{ peca.produto.fornecedor.nome }}</dd>
+        <dt>Status</dt><dd>{{ sp.status(peca, ve_detalhes) }}</dd>
+        {% if ve_detalhes %}
+        <dt>Retornos</dt><dd>{{ peca.qtd_retornos }}</dd>
+        {% if peca.descricao_avaria %}<dt>Avaria</dt><dd>{{ peca.descricao_avaria }}</dd>{% endif %}
+        {% endif %}
+        {% if tem_permissao(usuario, "ver_custos") %}<dt>Custo</dt><dd>{{ peca.custo | moeda }}</dd>{% endif %}
+        <dt>Entrada</dt><dd>{{ peca.data_entrada.strftime("%d/%m/%Y %H:%M") if peca.data_entrada else "—" }}</dd>
+    </dl>
+</section>
+
+{# RF12/RN18/RN19: só as mudanças permitidas para o status atual #}
+{% if tem_permissao(usuario, "alterar_condicao_peca") and mudancas %}
+<section class="cartao">
+    <h2>Condição</h2>
+    {% for novo, o_que_pedir in mudancas %}
+    <form method="post" action="/estoque/pecas/{{ peca.id }}/condicao" class="formulario"
+          data-confirmar="Mudar a peça {{ peca.id }} para {{ novo | rotulo }}?">
+        <input type="hidden" name="novo_status" value="{{ novo }}">
+        <div class="campo">
+            <label for="texto_{{ novo }}">
+                {{ "Liberar como " if peca.status == "bloqueada" else "Marcar como " }}{{ novo | rotulo }}:
+                {{ o_que_pedir }}
+            </label>
+            <textarea id="texto_{{ novo }}" name="texto" rows="2" maxlength="1000" required></textarea>
+        </div>
+        <div class="acoes">
+            <button type="submit" class="botao {{ 'botao-secundario' if novo == 'avariada' }}">
+                {{ "Liberar" if peca.status == "bloqueada" else "Salvar" }} como {{ novo | rotulo }}
+            </button>
+        </div>
+    </form>
+    {% endfor %}
+</section>
+{% endif %}
+
+{# RF13: histórico — só para quem pode ver o motivo das indisponibilidades (RN38) #}
+{% if ve_detalhes %}
+<section class="cartao">
+    <h2>Histórico</h2>
+    {% if eventos %}
+    <ul class="linha-do-tempo">
+        {% for e in eventos %}
+        <li class="{{ 'evento-devolucao' if e.tipo == 'devolucao' }}">
+            <div class="quando">{{ e.data.strftime("%d/%m/%Y %H:%M") }}</div>
+            {% if e.tipo == "venda" %}
+                {% if e.venda.canal == "ml" %}
+                Atendeu o pedido <strong>{{ e.venda.pedido_ml }}</strong> · {{ m.etiqueta(e.venda.status) }}
+                {% else %}
+                Vendida no balcão · {{ m.etiqueta(e.venda.status) }}
+                {% endif %}
+            {% else %}
+                Devolvida (pedido {{ e.pedido }}) · {{ m.etiqueta(e.devolucao.condicao) }}
+                <div>Motivo: {{ e.devolucao.motivo }}</div>
+                {% if e.devolucao.descricao_avaria %}<div>Avaria: {{ e.devolucao.descricao_avaria }}</div>{% endif %}
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+        {{ m.vazio("Esta peça ainda não atendeu vendas nem teve devoluções.") }}
+    {% endif %}
+</section>
+{% endif %}
+{% endblock %}

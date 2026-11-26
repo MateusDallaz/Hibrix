@@ -14,7 +14,7 @@ from fastapi.templating import Jinja2Templates
 from app.dependencias import nivel_abaixo, tem_permissao
 from app.mensagens import pegar_mensagens
 from app.menu import itens_do_menu
-from app.rotulos import rotulo
+from app.rotulos import moeda, rotulo
 from app.services.venda_service import pode_cancelar, proximo_status
 
 templates = Jinja2Templates(directory="templates")
@@ -24,6 +24,7 @@ templates.env.globals["tem_permissao"] = tem_permissao
 templates.env.globals["nivel_abaixo"] = nivel_abaixo  # RN43: mostrar ações só onde pode
 templates.env.globals["pegar_mensagens"] = pegar_mensagens
 templates.env.filters["rotulo"] = rotulo
+templates.env.filters["moeda"] = moeda  # {{ valor | moeda }} → R$ 1.234,56
 # RN13/RN14: qual botão de status mostrar em cada venda (o backend confere de novo)
 templates.env.globals["proximo_status"] = proximo_status
 templates.env.globals["pode_cancelar"] = pode_cancelar

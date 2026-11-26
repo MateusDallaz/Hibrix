@@ -1,16 +1,13 @@
 """
-Rotas gerais: página inicial, verificação de saúde e as telas iniciais.
+Rotas gerais: página inicial e verificação de saúde.
 
-A tela /estoque ainda está "em construção": por enquanto ela só serve para
-mostrar a proteção de login e permissão (RN24) funcionando. O conteúdo
-(T04) vem numa próxima etapa. A T02 /envios fica em routes/envios.py.
+As telas ficam cada uma no seu arquivo: envios.py (T02), vendas.py (T03),
+estoque.py (T04/T05), cadastros.py (T06) e administracao.py (T07).
 """
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 
 from app.database import banco_disponivel
-from app.dependencias import exigir_permissao
 from app.jinja import templates
-from app.models import Usuario
 
 router = APIRouter()
 
@@ -28,9 +25,3 @@ def saude():
     Útil para testar a publicação na AlwaysData.
     """
     return {"aplicacao": "ok", "banco": "ok" if banco_disponivel() else "indisponivel"}
-
-
-@router.get("/estoque")
-def estoque(request: Request, usuario: Usuario = Depends(exigir_permissao("ver_estoque"))):
-    return templates.TemplateResponse(
-        request, "em_construcao.html", {"titulo": "Estoque", "usuario": usuario})

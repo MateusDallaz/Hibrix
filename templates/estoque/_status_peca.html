@@ -1,0 +1,11 @@
+{#
+    Etiqueta de status da peça respeitando a RN38: quem não tem "ver previsões"
+    vê só Disponível ou Indisponível, sem o motivo (reservada, avariada, bloqueada).
+    Uso: {% import "estoque/_status_peca.html" as sp %} {{ sp.status(peca, ve_detalhes) }}
+#}
+{% import "partes/macros.html" as m %}
+{% macro status(peca, ve_detalhes) -%}
+{% if ve_detalhes %}{{ m.etiqueta(peca.status) }}
+{% elif peca.status == "disponivel" %}{{ m.etiqueta("disponivel") }}
+{% else %}{{ m.etiqueta("indisponivel") }}{% endif %}
+{%- endmacro %}
