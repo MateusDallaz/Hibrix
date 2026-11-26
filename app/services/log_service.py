@@ -16,8 +16,7 @@ Exemplo:
         registrar_log(sessao, "auditoria", "venda_cancelada",
                       usuario_id=usuario.id, entidade="vendas", entidade_id=venda.id)
 """
-from datetime import datetime
-
+from app.datas import agora
 from app.models import Log
 
 
@@ -31,10 +30,10 @@ def registrar_log(sessao, tipo, acao, nivel="info", usuario_id=None, email_tenta
     """
     sessao.add(Log(
         # Gravamos a hora pelo Python (e não pelo relógio do MySQL) porque o
-        # bloqueio de login (RN49) compara esta hora com datetime.now().
-        # Assim as duas horas vêm do mesmo relógio, mesmo que o servidor do
-        # banco esteja em outro fuso horário.
-        data_hora=datetime.now(),
+        # bloqueio de login (RN49) compara esta hora com agora(). Assim as duas
+        # vêm do mesmo relógio (horário de Brasília, app/datas.py), mesmo que o
+        # servidor do banco esteja em outro fuso horário.
+        data_hora=agora(),
         tipo=tipo,
         nivel=nivel,
         usuario_id=usuario_id,

@@ -8,11 +8,12 @@ Regras de login (RF01, RN29, RN40, RN49).
   só a senha está errada. Isso impede alguém de descobrir quais e-mails
   estão cadastrados testando um por um. O motivo real vai só para o log.
 """
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from sqlalchemy.orm import joinedload
 
 from app.database import transacao
+from app.datas import agora as agora_brasilia
 from app.models import Log, Usuario
 from app.security import gerar_hash_senha, verificar_senha
 from app.services.log_service import registrar_log
@@ -65,7 +66,7 @@ def autenticar(email: str, senha: str, ip: str) -> Usuario:
     """
     # Corta no tamanho da coluna para um e-mail gigante não quebrar o INSERT do log
     email = normalizar_email(email)[:TAMANHO_MAX_EMAIL]
-    agora = datetime.now()
+    agora = agora_brasilia()  # mesmo relógio usado na hora do log
 
     with transacao() as sessao:
         if email_bloqueado(sessao, email, agora):

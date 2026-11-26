@@ -1,0 +1,227 @@
+"""
+Regras das vendas do ML (RF08, RF10, RF11, RN06, RN11, RN13 a RN15).
+
+- RN06: o número do pedido é único e também não pode repetir um número de
+  pacote (pack_id) já gravado, nem o contrário. Assim, a mesma venda vinda
+  pela API e pela planilha nunca é cadastrada duas vezes.
+- RN13: o status anda uma etapa por vez, conforme a origem do envio:
+      Interno: Pendente → Separada → Enviada
+      Drop:    Pendente → Pedida ao fornecedor → Enviada
+  Venda "a definir" ainda não tem sequência; primeiro precisa da reserva.
+- RN14: cancelar só antes de Enviada; libera as peças reservadas.
+- RN15: depois de Enviada a origem não muda (nenhuma função muda a origem
+  de uma venda que não está "a definir").
+"""
+from datetime import datetime, time, timedelta
+
+from sqlalchemy import or_
+from sqlalchemy.orm import joinedload, selectinload
+
+from app.database import transacao
+from app.models import Alocacao, ContaML, Importacao, Venda
+from app.services import cruzamento_service
+from app.services.coleta_service import proximo_dia_coleta
+from app.services.erros import ErroNegocio, RegistroNaoEncontrado
+from app.services.log_service import registrar_log
+from app.validations.vendas import validar_venda_manual
+
+MSG_CORRIJA = "Confira os campos destacados."
+
+# RN13: próximo status permitido, conforme a origem e o status atual
+PROXIMO_STATUS = {
+    "interno": {"pendente": "separada", "separada": "enviada"},
+    "drop": {"pendente": "pedida_fornecedor", "pedida_fornecedor": "enviada"},
+}
+STATUS_FINAIS = ("enviada", "cancelada", "concluida")  # RN14: daqui não se cancela
+
+
+def proximo_status(venda):
+    """O próximo status da sequência, ou None (a definir, já enviada, cancelada...)."""
+    return PROXIMO_STATUS.get(venda.origem_envio, {}).get(venda.status)
+
+
+def pode_cancelar(venda):
+    return venda.canal == "ml" and venda.status not in STATUS_FINAIS
+
+
+def carregar_vendas(consulta):
+    """Traz junto o produto, a conta e as peças, para a página não fazer consultas extras."""
+    return consulta.options(
+        joinedload(Venda.produto), joinedload(Venda.conta_ml),
+        selectinload(Venda.alocacoes).joinedload(Alocacao.peca),
+    )
+
+
+# ===========================================================================
+# CONSULTAS
+# ===========================================================================
+def listar_vendas(status="", origem="", data_de=None, data_ate=None):
+    """Lista da T03 com filtros. Datas filtram pela data da venda."""
+    with transacao() as sessao:
+        consulta = carregar_vendas(sessao.query(Venda).filter(Venda.canal == "ml"))
+        if status:
+            consulta = consulta.filter(Venda.status == status)
+        if origem:
+            consulta = consulta.filter(Venda.origem_envio == origem)
+        if data_de:
+            consulta = consulta.filter(Venda.data_venda >= data_de)
+        if data_ate:
+            # até o fim do dia: menor que o dia seguinte às 00:00
+            consulta = consulta.filter(
+                Venda.data_venda < datetime.combine(data_ate + timedelta(days=1), time()))
+        return consulta.order_by(Venda.data_venda.desc()).limit(500).all()
+
+
+def listar_contas_ativas():
+    with transacao() as sessao:
+        return sessao.query(ContaML).filter(ContaML.ativa.is_(True)).order_by(ContaML.apelido).all()
+
+
+def lista_de_envios(dia_coleta, com_previsao):
+    """
+    Dados da T02 (RF10, RN12):
+    - envios: vendas não enviadas com data limite até o dia de coleta,
+      incluindo as atrasadas, separadas por origem;
+    - previsao: vendas dos dias seguintes com a previsão interno/drop (RN34).
+    """
+    with transacao() as sessao:
+        da_coleta = carregar_vendas(sessao.query(Venda)).filter(
+            Venda.canal == "ml",
+            Venda.status.notin_(STATUS_FINAIS),
+            Venda.data_limite_envio <= dia_coleta,
+        ).order_by(*cruzamento_service.ORDEM_DE_PRIORIDADE).all()
+
+        previsao = []
+        if com_previsao:
+            futuras = carregar_vendas(sessao.query(Venda)).filter(
+                Venda.canal == "ml", Venda.status == "pendente",
+                Venda.origem_envio == "a_definir", Venda.data_limite_envio > dia_coleta,
+            ).order_by(*cruzamento_service.ORDEM_DE_PRIORIDADE).all()
+            previsao = cruzamento_service.prever_vendas(sessao, futuras)
+
+    blocos = {"interno": [], "drop": [], "a_definir": []}
+    for venda in da_coleta:
+        blocos[venda.origem_envio].append(venda)
+
+    # Volumes: vendas do mesmo pacote (pack_id) vão na mesma caixa
+    volumes = {venda.pack_id or venda.pedido_ml for venda in blocos["interno"]}
+    return {"blocos": blocos, "volumes_internos": len(volumes), "previsao": previsao}
+
+
+# ===========================================================================
+# VENDA MANUAL (RF08)
+# ===========================================================================
+def numero_ja_usado(sessao, numero):
+    """RN06: o número já aparece como pedido ou como pacote de alguma venda?"""
+    return sessao.query(Venda.id).filter(
+        or_(Venda.pedido_ml == numero, Venda.pack_id == numero)).first() is not None
+
+
+def registrar_venda_manual(formulario, ator, ip):
+    """
+    Grava a venda, já cruza com o estoque e devolve (venda, resumo da reserva).
+    Tudo numa transação só: se a reserva falhar, a venda também não fica (RN22).
+    """
+    dados, erros = validar_venda_manual(formulario)
+
+    with transacao() as sessao:
+        if dados["pedido_ml"] and numero_ja_usado(sessao, dados["pedido_ml"]):
+            erros["pedido_ml"] = "Este pedido já está cadastrado (RN06)."
+        # Pacote igual ao de outra venda é normal (várias vendas no mesmo pacote).
+        # Só é erro se o número do pacote for o PEDIDO de outra venda.
+        if dados["pack_id"] and sessao.query(Venda.id).filter(
+                Venda.pedido_ml == dados["pack_id"]).first():
+            erros["pack_id"] = "Este número já é um pedido cadastrado (RN06)."
+        if dados["conta_ml_id"] and sessao.get(ContaML, dados["conta_ml_id"]) is None:
+            erros["conta_ml_id"] = "Conta não encontrada."
+        if erros:
+            raise ErroNegocio(MSG_CORRIJA, erros)
+
+        # Cada venda manual fica registrada no histórico de importações (RF15)
+        importacao = Importacao(origem="manual", qtd_importadas=1, qtd_ignoradas=0,
+                                conta_ml_id=dados["conta_ml_id"], usuario_id=ator.id)
+        sessao.add(importacao)
+        sessao.flush()
+
+        produto = cruzamento_service.encontrar_produto(sessao, dados["sku_venda"])  # RN07
+        venda = Venda(canal="ml", status="pendente", origem_envio="a_definir",
+                      produto_id=produto.id if produto else None,
+                      importacao_id=importacao.id, usuario_id=ator.id, **dados)
+        sessao.add(venda)
+        sessao.flush()  # a venda precisa estar no banco para o cruzamento enxergá-la
+
+        resumo = cruzamento_service.reservar_vendas(sessao, proximo_dia_coleta())
+        registrar_log(sessao, "auditoria", "venda_cadastrada", usuario_id=ator.id,
+                      entidade="vendas", entidade_id=venda.id,
+                      detalhes=f"pedido {venda.pedido_ml}, SKU {venda.sku_venda}, "
+                               f"qtd {venda.quantidade}, origem {venda.origem_envio}"
+                               + ("" if produto else " (SKU sem cadastro)"),
+                      ip=ip)
+        return venda, resumo
+
+
+def reservar_para_coleta(dia_coleta, ator, ip):
+    """Botão "Reservar para esta coleta" da T02 (J1 passo 3)."""
+    with transacao() as sessao:
+        resumo = cruzamento_service.reservar_vendas(sessao, dia_coleta)
+        if any(resumo.values()):
+            registrar_log(sessao, "auditoria", "reservas_processadas", usuario_id=ator.id,
+                          detalhes=f"coleta {dia_coleta:%d/%m/%Y}: {resumo['interno']} interno, "
+                                   f"{resumo['drop']} drop ({resumo['sem_cadastro']} sem cadastro)",
+                          ip=ip)
+        return resumo
+
+
+# ===========================================================================
+# STATUS (RF11, RN13 a RN15)
+# ===========================================================================
+def buscar_venda(sessao, venda_id):
+    venda = carregar_vendas(sessao.query(Venda)).filter(Venda.id == venda_id).first()
+    if venda is None or venda.canal != "ml":
+        raise RegistroNaoEncontrado("Venda não encontrada.")
+    return venda
+
+
+def avancar_status(venda_id, novo_status, ator, ip):
+    with transacao() as sessao:
+        venda = buscar_venda(sessao, venda_id)
+        esperado = proximo_status(venda)
+        if esperado is None or novo_status != esperado:
+            raise ErroNegocio(
+                f"Pedido {venda.pedido_ml}: não é possível passar de "
+                f"\"{venda.status}\" para \"{novo_status}\". O status segue a sequência "
+                "sem pular etapas (RN13).")
+
+        anterior = venda.status
+        venda.status = novo_status
+        if novo_status == "enviada":
+            for alocacao in venda.alocacoes:  # as peças saem do estoque
+                alocacao.peca.status = "enviada"
+
+        registrar_log(sessao, "auditoria", "venda_status", usuario_id=ator.id,
+                      entidade="vendas", entidade_id=venda.id,
+                      detalhes=f"pedido {venda.pedido_ml}: {anterior} → {novo_status}", ip=ip)
+        return venda
+
+
+def cancelar_venda(venda_id, ator, ip):
+    """RN14: só antes de Enviada. As peças reservadas voltam a Disponível."""
+    with transacao() as sessao:
+        venda = buscar_venda(sessao, venda_id)
+        if not pode_cancelar(venda):
+            raise ErroNegocio(f"Pedido {venda.pedido_ml}: venda {venda.status} não pode ser cancelada (RN14).")
+
+        liberadas = []
+        for alocacao in list(venda.alocacoes):
+            alocacao.peca.status = "disponivel"
+            liberadas.append(str(alocacao.peca_id))
+            sessao.delete(alocacao)  # a peça não atende mais esta venda
+
+        anterior = venda.status
+        venda.status = "cancelada"
+        registrar_log(sessao, "auditoria", "venda_cancelada", usuario_id=ator.id,
+                      entidade="vendas", entidade_id=venda.id,
+                      detalhes=f"pedido {venda.pedido_ml}: {anterior} → cancelada"
+                               + (f"; peças liberadas: {', '.join(liberadas)}" if liberadas else ""),
+                      ip=ip)
+        return venda

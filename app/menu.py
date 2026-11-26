@@ -11,13 +11,15 @@ A ordem da lista é a ordem que aparece na tela.
 from app.dependencias import tem_permissao
 
 MENU = [
-    # (área, título, endereço, permissão necessária)
-    ("Envios", "Envios de amanhã", "/envios", "ver_envios"),
-    ("Estoque", "Estoque", "/estoque", "ver_estoque"),
-    ("Cadastros", "Produtos", "/cadastros/produtos", "gerenciar_produtos"),
-    ("Cadastros", "Fornecedores", "/cadastros/fornecedores", "gerenciar_fornecedores"),
-    ("Administração", "Usuários", "/administracao/usuarios", "gerenciar_usuarios"),
-    ("Administração", "Perfis", "/administracao/perfis", "gerenciar_perfis"),
+    # (área, título, endereço, permissões: basta ter UMA delas)
+    ("Envios", "Envios de amanhã", "/envios", ["ver_envios"]),
+    ("Vendas", "Vendas", "/vendas",
+     ["sincronizar_vendas", "cadastrar_venda_manual", "alterar_status_venda"]),
+    ("Estoque", "Estoque", "/estoque", ["ver_estoque"]),
+    ("Cadastros", "Produtos", "/cadastros/produtos", ["gerenciar_produtos"]),
+    ("Cadastros", "Fornecedores", "/cadastros/fornecedores", ["gerenciar_fornecedores"]),
+    ("Administração", "Usuários", "/administracao/usuarios", ["gerenciar_usuarios"]),
+    ("Administração", "Perfis", "/administracao/perfis", ["gerenciar_perfis"]),
 ]
 
 
@@ -27,7 +29,7 @@ def itens_do_menu(usuario):
         [("Envios", [{"titulo": ..., "url": ...}]), ("Estoque", [...])]
     """
     areas = {}  # o dicionário guarda a ordem em que as áreas aparecem
-    for area, titulo, url, permissao in MENU:
-        if tem_permissao(usuario, permissao):
+    for area, titulo, url, permissoes in MENU:
+        if any(tem_permissao(usuario, p) for p in permissoes):
             areas.setdefault(area, []).append({"titulo": titulo, "url": url})
     return list(areas.items())

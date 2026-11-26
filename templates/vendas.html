@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% import "partes/macros.html" as m %}
+{% import "partes/acoes_venda.html" as av %}
+
+{% block conteudo %}
+<div class="cabecalho-pagina"><h1>Vendas</h1></div>
+
+{% if erro_geral %}<p class="alerta alerta-erro">{{ erro_geral }}</p>{% endif %}
+
+{# RF08: o formulário só aparece para quem pode cadastrar venda manual #}
+{% if tem_permissao(usuario, "cadastrar_venda_manual") %}
+<section class="cartao">
+    <h2>Cadastrar venda manual</h2>
+    <form method="post" action="/vendas/manual" class="formulario">
+        <div class="formulario-grade">
+            {{ m.campo("pedido_ml", "Número do pedido", valor=form.pedido_ml, erro=erros.pedido_ml,
+                       obrigatorio=True, atributos={"inputmode": "numeric", "maxlength": 19}) }}
+            {{ m.campo("pack_id", "Número do pacote", valor=form.pack_id, erro=erros.pack_id,
+                       ajuda="Opcional. Vendas do mesmo pacote saem na mesma caixa",
+                       atributos={"inputmode": "numeric", "maxlength": 19}) }}
+            {{ m.campo("sku_venda", "SKU", valor=form.sku_venda, erro=erros.sku_venda, obrigatorio=True,
+                       ajuda="Comparado com o código interno e com o do fabricante (RN07)",
+                       atributos={"maxlength": 40, "data-codigo": ""}) }}
+            {{ m.campo("quantidade", "Quantidade", tipo="number", valor=form.quantidade,
+                       erro=erros.quantidade, obrigatorio=True, atributos={"min": 1, "max": 999, "step": 1}) }}
+            {{ m.campo("data_venda", "Data da venda", tipo="datetime-local", valor=form.data_venda,
+                       erro=erros.data_venda, obrigatorio=True) }}
+            {{ m.campo("data_limite_envio", "Data limite de envio", tipo="date", valor=form.data_limite_envio,
+                       erro=erros.data_limite_envio, obrigatorio=True,
+                       ajuda="Não pode ser anterior à data da venda (RN11)") }}
+            {% if contas %}
+            {% set opcoes = [] %}
+            {% for c in contas %}{% set _ = opcoes.append((c.id, c.apelido)) %}{% endfor %}
+            {{ m.selecao("conta_ml_id", "Conta do ML", opcoes, selecionado=form.conta_ml_id,
+                         erro=erros.conta_ml_id, vazio="Sem conta") }}
+            {% endif %}
+        </div>
+        <div class="acoes">
+            <button type="submit" class="botao">Cadastrar venda</button>
+        </div>
+    </form>
+</section>
+{% endif %}
+
+<section class="cartao">
+    <h2>Vendas do Mercado Livre</h2>
+
+    <form method="get" action="/vendas" class="filtros">
+        <div class="campo">
+            <label for="f_status">Status</label>
+            <select id="f_status" name="status">
+                <option value="">Todos</option>
+                {% for s in lista_status %}
+                <option value="{{ s }}" {% if filtros.status == s %}selected{% endif %}>{{ s | rotulo }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="campo">
+            <label for="f_origem">Origem do envio</label>
+            <select id="f_origem" name="origem">
+                <option value="">Todas</option>
+                {% for o in lista_origens %}
+                <option value="{{ o }}" {% if filtros.origem == o %}selected{% endif %}>{{ o | rotulo }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="campo">
+            <label for="f_de">Vendidas de</label>
+            <input type="date" id="f_de" name="data_de" value="{{ filtros.data_de }}">
+        </div>
+        <div class="campo">
+            <label for="f_ate">até</label>
+            <input type="date" id="f_ate" name="data_ate" value="{{ filtros.data_ate }}">
+        </div>
+        <button type="submit" class="botao botao-secundario">Filtrar</button>
+    </form>
+
+    {% if vendas %}
+    <div class="tabela-rolagem">
+        <table class="tabela">
+            <thead>
+                <tr>
+                    <th>Data da venda</th><th>Conta</th><th>Pedido</th><th>SKU / Produto</th>
+                    <th class="numero">Qtd</th><th>Data limite</th><th>Origem</th><th>Status</th><th>Ações</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for v in vendas %}
+                <tr>
+                    <td>{{ v.data_venda.strftime("%d/%m/%Y %H:%M") }}</td>
+                    <td>{{ v.conta_ml.apelido if v.conta_ml else "—" }}</td>
+                    <td>{{ v.pedido_ml }}</td>
+                    <td>
+                        {% if v.produto %}{{ v.produto.codigo_interno }} · {{ v.produto.nome }}
+                        {% else %}{{ v.sku_venda }} <span class="etiqueta etiqueta-cancelada">SKU sem cadastro</span>{% endif %}
+                    </td>
+                    <td class="numero">{{ v.quantidade }}</td>
+                    <td>{{ v.data_limite_envio.strftime("%d/%m/%Y") if v.data_limite_envio else "—" }}</td>
+                    <td>{{ m.etiqueta(v.origem_envio) }}</td>
+                    <td>{{ m.etiqueta(v.status) }}</td>
+                    <td>{{ av.botoes(v, usuario, "/vendas") }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="ajuda">Mostrando até 500 vendas, das mais recentes para as mais antigas.</p>
+    {% else %}
+        {{ m.vazio("Nenhuma venda encontrada.") }}
+    {% endif %}
+</section>
+{% endblock %}

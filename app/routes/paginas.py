@@ -1,9 +1,9 @@
 """
 Rotas gerais: página inicial, verificação de saúde e as telas iniciais.
 
-As telas /envios e /estoque ainda estão "em construção": por enquanto elas
-só servem para mostrar a proteção de login e permissão (RN24) funcionando.
-O conteúdo de cada uma vem nas próximas etapas.
+A tela /estoque ainda está "em construção": por enquanto ela só serve para
+mostrar a proteção de login e permissão (RN24) funcionando. O conteúdo
+(T04) vem numa próxima etapa. A T02 /envios fica em routes/envios.py.
 """
 from fastapi import APIRouter, Depends, Request
 
@@ -28,12 +28,6 @@ def saude():
     Útil para testar a publicação na AlwaysData.
     """
     return {"aplicacao": "ok", "banco": "ok" if banco_disponivel() else "indisponivel"}
-
-
-@router.get("/envios")
-def envios(request: Request, usuario: Usuario = Depends(exigir_permissao("ver_envios"))):
-    return templates.TemplateResponse(
-        request, "em_construcao.html", {"titulo": "Envios de amanhã", "usuario": usuario})
 
 
 @router.get("/estoque")

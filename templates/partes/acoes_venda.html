@@ -1,0 +1,36 @@
+{#
+    Botões de status de uma venda (RF11), usados na T02 e na T03.
+    Só aparece o PRÓXIMO status da sequência (RN13) e o "Cancelar" antes de
+    Enviada (RN14). O backend confere tudo de novo, então esconder aqui é só
+    para a tela não oferecer o que vai ser recusado.
+
+    Uso: {% import "partes/acoes_venda.html" as av %}
+         {{ av.botoes(venda, usuario, "/envios") }}
+#}
+{% set TEXTO_BOTAO = {
+    "separada": "Marcar separada",
+    "pedida_fornecedor": "Marcar pedida",
+    "enviada": "Marcar enviada",
+} %}
+
+{% macro botoes(venda, usuario, voltar) -%}
+{% if tem_permissao(usuario, "alterar_status_venda") %}
+<div class="acoes-linha">
+    {% set proximo = proximo_status(venda) %}
+    {% if proximo %}
+    <form method="post" action="/vendas/{{ venda.id }}/status">
+        <input type="hidden" name="novo_status" value="{{ proximo }}">
+        <input type="hidden" name="voltar" value="{{ voltar }}">
+        <button type="submit" class="botao botao-pequeno">{{ TEXTO_BOTAO[proximo] }}</button>
+    </form>
+    {% endif %}
+    {% if pode_cancelar(venda) %}
+    <form method="post" action="/vendas/{{ venda.id }}/cancelar"
+          data-confirmar="Cancelar o pedido {{ venda.pedido_ml }}? As peças reservadas voltam para o estoque.">
+        <input type="hidden" name="voltar" value="{{ voltar }}">
+        <button type="submit" class="botao botao-secundario botao-pequeno">Cancelar</button>
+    </form>
+    {% endif %}
+</div>
+{% endif %}
+{%- endmacro %}

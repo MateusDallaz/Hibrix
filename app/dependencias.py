@@ -94,3 +94,17 @@ def exigir_permissao(codigo: str):
         return usuario
 
     return verificar
+
+
+def exigir_alguma_permissao(*codigos: str):
+    """
+    Para telas que reúnem várias ações (ex.: T03 Vendas): basta ter UMA das
+    permissões para abrir a tela. Cada ação dentro dela continua protegida
+    pela sua própria permissão.
+    """
+    def verificar(request: Request, usuario: Usuario = Depends(usuario_logado)) -> Usuario:
+        if not any(tem_permissao(usuario, codigo) for codigo in codigos):
+            negar_acesso(request, usuario, "permissões " + ", ".join(codigos))
+        return usuario
+
+    return verificar

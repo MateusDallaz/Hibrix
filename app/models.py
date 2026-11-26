@@ -245,6 +245,7 @@ class Venda(Base):
                            onupdate=func.now())
 
     produto = relationship("Produto")
+    conta_ml = relationship("ContaML")
     alocacoes = relationship("Alocacao", back_populates="venda")
 
 

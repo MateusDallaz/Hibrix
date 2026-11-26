@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% import "partes/macros.html" as m %}
+{% import "partes/acoes_venda.html" as av %}
+{% set voltar = "/envios?data=" ~ dia.isoformat() %}
+
+{#
+    Linha de uma venda nos blocos Interno, Drop e A definir.
+    RN12: venda com data limite antes de hoje está atrasada e aparece em destaque.
+#}
+{% macro linha(v) -%}
+{% set atrasada = v.data_limite_envio < hoje %}
+<tr class="{{ 'linha-atrasada' if atrasada }}">
+    <td>{{ v.conta_ml.apelido if v.conta_ml else "—" }}</td>
+    <td>{{ v.pedido_ml }}</td>
+    {% if v.produto %}
+    <td>{{ v.produto.codigo_interno }}</td>
+    <td>{{ v.produto.codigo_fabricante }}</td>
+    <td>{{ v.produto.nome }}</td>
+    {% else %}
+    <td colspan="3">{{ v.sku_venda }} <span class="etiqueta etiqueta-cancelada">SKU sem cadastro</span></td>
+    {% endif %}
+    <td class="numero">{{ v.quantidade }}</td>
+    <td>
+        {{ v.data_limite_envio.strftime("%d/%m/%Y") }}
+        {% if atrasada %}<span class="etiqueta etiqueta-bloqueada">Atrasada</span>{% endif %}
+    </td>
+    <td>{{ m.etiqueta(v.status) }}</td>
+    <td>{{ av.botoes(v, usuario, voltar) }}</td>
+</tr>
+{%- endmacro %}
+
+{% macro tabela(vendas) -%}
+<div class="tabela-rolagem">
+    <table class="tabela">
+        <thead>
+            <tr>
+                <th>Conta</th><th>Pedido</th><th>Código interno</th><th>Código fabricante</th>
+                <th>Produto</th><th class="numero">Qtd</th><th>Data limite</th><th>Status</th><th>Ações</th>
+            </tr>
+        </thead>
+        <tbody>{% for v in vendas %}{{ linha(v) }}{% endfor %}</tbody>
+    </table>
+</div>
+{%- endmacro %}
+
+{% block conteudo %}
+<div class="cabecalho-pagina">
+    <h1>Envios de {{ dia.strftime("%d/%m/%Y") }}</h1>
+    <!-- RN12: a data pode ser trocada para o caso de feriado municipal -->
+    <form method="get" action="/envios" class="filtros filtros-compacto">
+        <div class="campo">
+            <label for="data">Data da coleta</label>
+            <input type="date" id="data" name="data" value="{{ dia.isoformat() }}">
+        </div>
+        <button type="submit" class="botao botao-secundario">Ver</button>
+        {% if not eh_padrao %}<a href="/envios" class="botao botao-secundario">Próximo dia útil</a>{% endif %}
+    </form>
+</div>
+
+{% if aviso %}<p class="alerta alerta-erro">{{ aviso }}</p>{% endif %}
+
+<div class="indicadores">
+    <div class="indicador">
+        <div class="indicador-rotulo">Volumes internos (avisar a coleta)</div>
+        <div class="indicador-valor">{{ volumes_internos }}</div>
+    </div>
+    <div class="indicador">
+        <div class="indicador-rotulo">Envios internos</div>
+        <div class="indicador-valor">{{ blocos.interno | length }}</div>
+    </div>
+    <div class="indicador">
+        <div class="indicador-rotulo">Envios por drop</div>
+        <div class="indicador-valor">{{ blocos.drop | length }}</div>
+    </div>
+</div>
+
+{% if blocos.a_definir %}
+<!-- Vendas da coleta que ainda não passaram pela reserva (RN35) -->
+<section class="cartao">
+    <h2>A definir ({{ blocos.a_definir | length }})</h2>
+    <p class="alerta alerta-aviso">
+        Estas vendas ainda não foram cruzadas com o estoque. Faça a reserva para saber
+        quais saem do estoque interno e quais vão por drop.
+    </p>
+    {% if tem_permissao(usuario, "sincronizar_vendas") %}
+    <form method="post" action="/envios/reservar" class="acoes"
+          data-confirmar="Reservar as peças para a coleta de {{ dia.strftime('%d/%m/%Y') }}?">
+        <input type="hidden" name="data" value="{{ dia.isoformat() }}">
+        <button type="submit" class="botao">Reservar para esta coleta</button>
+    </form>
+    {% endif %}
+    {{ tabela(blocos.a_definir) }}
+</section>
+{% endif %}
+
+<section class="cartao">
+    <h2>Interno: separar na loja ({{ blocos.interno | length }})</h2>
+    {% if blocos.interno %}{{ tabela(blocos.interno) }}{% else %}{{ m.vazio("Nenhum envio interno para esta coleta.") }}{% endif %}
+</section>
+
+<section class="cartao">
+    <h2>Dropshipping ({{ blocos.drop | length }})</h2>
+    {% if blocos.drop %}{{ tabela(blocos.drop) }}{% else %}{{ m.vazio("Nenhum envio por drop para esta coleta.") }}{% endif %}
+</section>
+
+{# RN34/RN38: previsão só para quem tem "ver previsões"; não reserva nada #}
+{% if com_previsao %}
+<section class="cartao">
+    <h2>Próximos dias: previsão</h2>
+    <p class="ajuda">
+        Calculada agora com o estoque disponível. Não reserva peças: elas continuam livres
+        para o balcão até a véspera da coleta (RN34).
+    </p>
+    {% if previsao %}
+    <div class="tabela-rolagem">
+        <table class="tabela">
+            <thead>
+                <tr><th>Data limite</th><th>Pedido</th><th>Produto / SKU</th><th class="numero">Qtd</th><th>Previsão</th><th>Motivo</th></tr>
+            </thead>
+            <tbody>
+                {% for v, origem, motivo in previsao %}
+                <tr>
+                    <td>{{ v.data_limite_envio.strftime("%d/%m/%Y") }}</td>
+                    <td>{{ v.pedido_ml }}</td>
+                    <td>{{ v.produto.codigo_interno ~ " · " ~ v.produto.nome if v.produto else v.sku_venda }}</td>
+                    <td class="numero">{{ v.quantidade }}</td>
+                    <td>{{ m.etiqueta(origem) }}</td>
+                    <td>{{ motivo or "—" }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+        {{ m.vazio("Nenhuma venda para os próximos dias.") }}
+    {% endif %}
+</section>
+{% endif %}
+{% endblock %}

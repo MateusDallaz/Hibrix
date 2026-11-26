@@ -297,6 +297,8 @@ a { color: var(--cor-primaria); }
 .acoes-linha { display: flex; gap: 6px; flex-wrap: wrap; }
 .acoes-linha form { margin: 0; }
 .linha-inativa { color: var(--cor-texto-suave); }
+.linha-atrasada { background: var(--vermelho-fundo); } /* RN12: venda atrasada em destaque */
+.filtros-compacto { margin-bottom: 0; }
 
 /* Caixas de permissões do perfil (T07), agrupadas por área */
 .permissoes { border: 1px solid var(--cor-borda); border-radius: var(--raio); padding: 12px 16px; margin: 0; }

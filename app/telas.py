@@ -12,6 +12,9 @@ TELAS = {
     # código gravado em perfis.tela_inicial: dados da tela
     "envios": {"nome": "T02 Envios de amanhã", "url": "/envios",
                "permissoes": ["ver_envios"]},
+    "vendas": {"nome": "T03 Vendas", "url": "/vendas",
+               "permissoes": ["sincronizar_vendas", "cadastrar_venda_manual",
+                              "alterar_status_venda"]},
     "estoque": {"nome": "T04 Estoque", "url": "/estoque",
                 "permissoes": ["ver_estoque"]},
     "cadastros": {"nome": "T06 Cadastros", "url": "/cadastros",
