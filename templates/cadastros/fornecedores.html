@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% import "partes/macros.html" as m %}
+{% set aba = "fornecedores" %}
+
+{% block conteudo %}
+<div class="cabecalho-pagina"><h1>Cadastros</h1></div>
+{% include "cadastros/_abas.html" %}
+
+{% if erro_geral %}<p class="alerta alerta-erro">{{ erro_geral }}</p>{% endif %}
+
+<!-- Formulário: vazio = novo fornecedor; com id = edição (RF02) -->
+<section class="cartao">
+    <h2>{{ "Editar fornecedor" if form.id else "Novo fornecedor" }}</h2>
+    <form method="post" action="/cadastros/fornecedores/salvar" class="formulario">
+        <input type="hidden" name="id" value="{{ form.id or '' }}">
+        <div class="formulario-grade">
+            {{ m.campo("nome", "Nome", valor=form.nome, erro=erros.nome, obrigatorio=True,
+                       atributos={"maxlength": 100}) }}
+            {{ m.campo("contato", "Contato", valor=form.contato, erro=erros.contato,
+                       ajuda="Telefone, e-mail ou nome do representante",
+                       atributos={"maxlength": 150}) }}
+        </div>
+        <div class="acoes">
+            <button type="submit" class="botao">Salvar</button>
+            {% if form.id %}<a href="/cadastros/fornecedores" class="botao botao-secundario">Cancelar edição</a>{% endif %}
+        </div>
+    </form>
+</section>
+
+<section class="cartao">
+    <h2>Fornecedores</h2>
+    {% if fornecedores %}
+    <div class="tabela-rolagem">
+        <table class="tabela">
+            <thead>
+                <tr><th>Nome</th><th>Contato</th><th class="numero">Produtos</th><th>Situação</th><th>Ações</th></tr>
+            </thead>
+            <tbody>
+                {% for f in fornecedores %}
+                <tr class="{{ 'linha-inativa' if not f.ativo }}">
+                    <td>{{ f.nome }}</td>
+                    <td>{{ f.contato or "—" }}</td>
+                    <td class="numero">{{ f.produtos | length }}</td>
+                    <td>{{ m.etiqueta("ativo" if f.ativo else "inativo") }}</td>
+                    <td>
+                        <div class="acoes-linha">
+                            <a href="/cadastros/fornecedores?editar={{ f.id }}" class="botao botao-secundario botao-pequeno">Editar</a>
+                            {% if f.ativo %}
+                            <form method="post" action="/cadastros/fornecedores/{{ f.id }}/inativar"
+                                  data-confirmar="Inativar o fornecedor {{ f.nome }}? Ele não poderá receber novos produtos.">
+                                <button type="submit" class="botao botao-secundario botao-pequeno">Inativar</button>
+                            </form>
+                            {% else %}
+                            <form method="post" action="/cadastros/fornecedores/{{ f.id }}/reativar">
+                                <button type="submit" class="botao botao-secundario botao-pequeno">Reativar</button>
+                            </form>
+                            {% endif %}
+                            {% if not f.produtos %}
+                            <!-- RN04: excluir só aparece para fornecedor sem produtos (o backend confere de novo) -->
+                            <form method="post" action="/cadastros/fornecedores/{{ f.id }}/excluir"
+                                  data-confirmar="Excluir o fornecedor {{ f.nome }}? Esta ação não pode ser desfeita.">
+                                <button type="submit" class="botao botao-perigo botao-pequeno">Excluir</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+        {{ m.vazio("Nenhum fornecedor cadastrado.") }}
+    {% endif %}
+</section>
+{% endblock %}

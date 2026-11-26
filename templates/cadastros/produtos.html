@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% import "partes/macros.html" as m %}
+{% set aba = "produtos" %}
+{# RN27: custo só aparece para quem tem "ver custos e valor do estoque" #}
+{% set mostra_custo = tem_permissao(usuario, "ver_custos") %}
+
+{% block conteudo %}
+<div class="cabecalho-pagina"><h1>Cadastros</h1></div>
+{% include "cadastros/_abas.html" %}
+
+{% if erro_geral %}<p class="alerta alerta-erro">{{ erro_geral }}</p>{% endif %}
+
+<!-- Formulário: vazio = novo produto; com id = edição (RF03) -->
+<section class="cartao">
+    <h2>{{ "Editar produto" if form.id else "Novo produto" }}</h2>
+    <form method="post" action="/cadastros/produtos/salvar" class="formulario" data-sugerir-encomenda>
+        <input type="hidden" name="id" value="{{ form.id or '' }}">
+        <div class="formulario-grade">
+            {# data-codigo: o main.js mostra o código normalizado (RN02); o backend normaliza de novo #}
+            {{ m.campo("codigo_interno", "Código interno", valor=form.codigo_interno,
+                       erro=erros.codigo_interno, obrigatorio=True,
+                       ajuda="Gravado sem espaços e sem hífen: FT - 4042 vira FT4042",
+                       atributos={"maxlength": 40, "data-codigo": ""}) }}
+            {{ m.campo("codigo_fabricante", "Código do fabricante", valor=form.codigo_fabricante,
+                       erro=erros.codigo_fabricante, obrigatorio=True,
+                       atributos={"maxlength": 40, "data-codigo": ""}) }}
+            {{ m.campo("nome", "Nome", valor=form.nome, erro=erros.nome, obrigatorio=True,
+                       atributos={"maxlength": 150}) }}
+
+            {% set opcoes_fornecedor = [] %}
+            {% for f in fornecedores %}
+                {% set _ = opcoes_fornecedor.append((f.id, f.nome if f.ativo else f.nome ~ " (inativo)")) %}
+            {% endfor %}
+            {{ m.selecao("fornecedor_id", "Fornecedor", opcoes_fornecedor, selecionado=form.fornecedor_id,
+                         erro=erros.fornecedor_id, obrigatorio=True) }}
+
+            {% set opcoes_modelo = [] %}
+            {% for modelo in modelos %}{% set _ = opcoes_modelo.append((modelo, modelo)) %}{% endfor %}
+            {{ m.selecao("modelo", "Modelo", opcoes_modelo, selecionado=form.modelo,
+                         erro=erros.modelo, vazio="Sem modelo") }}
+
+            {{ m.campo("custo_padrao", "Custo padrão (R$)", tipo="number", valor=form.custo_padrao,
+                       erro=erros.custo_padrao, obrigatorio=True,
+                       ajuda="Sugerido para cada peça nova; pode ser alterado na peça (RN05)",
+                       atributos={"min": "0.01", "step": "0.01"}) }}
+        </div>
+
+        <div class="campo campo-marcar">
+            <input type="checkbox" id="sob_encomenda" name="sob_encomenda"
+                   {% if form.sob_encomenda %}checked{% endif %}>
+            <label for="sob_encomenda">Produto sob encomenda (reservado assim que a venda entra, RN36)</label>
+        </div>
+        <!-- RN39: o main.js mostra este aviso quando um código termina em X -->
+        <p class="alerta alerta-aviso" data-aviso-encomenda hidden>
+            O código termina em X (engate de inox). Confira se é sob encomenda.
+        </p>
+
+        <div class="acoes">
+            <button type="submit" class="botao">Salvar</button>
+            {% if form.id %}<a href="/cadastros/produtos" class="botao botao-secundario">Cancelar edição</a>{% endif %}
+        </div>
+    </form>
+</section>
+
+<section class="cartao">
+    <h2>Produtos</h2>
+
+    <!-- Filtros por GET: o endereço guarda o filtro (dá para atualizar a página) -->
+    <form method="get" action="/cadastros/produtos" class="filtros">
+        <div class="campo">
+            <label for="busca">Buscar</label>
+            <input type="search" id="busca" name="busca" value="{{ filtros.busca }}" placeholder="Código ou nome">
+        </div>
+        <div class="campo">
+            <label for="filtro_fornecedor">Fornecedor</label>
+            <select id="filtro_fornecedor" name="fornecedor">
+                <option value="">Todos</option>
+                {% for f in fornecedores %}
+                <option value="{{ f.id }}" {% if filtros.fornecedor == f.id %}selected{% endif %}>{{ f.nome }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="campo">
+            <label for="situacao">Situação</label>
+            <select id="situacao" name="situacao">
+                <option value="ativos" {% if filtros.situacao == "ativos" %}selected{% endif %}>Ativos</option>
+                <option value="inativos" {% if filtros.situacao == "inativos" %}selected{% endif %}>Inativos</option>
+                <option value="todos" {% if filtros.situacao == "todos" %}selected{% endif %}>Todos</option>
+            </select>
+        </div>
+        <button type="submit" class="botao botao-secundario">Filtrar</button>
+    </form>
+
+    {% if produtos %}
+    <div class="tabela-rolagem">
+        <table class="tabela">
+            <thead>
+                <tr>
+                    <th>Código interno</th><th>Código fabricante</th><th>Nome</th><th>Fornecedor</th>
+                    <th>Modelo</th>
+                    {% if mostra_custo %}<th class="numero">Custo padrão</th>{% endif %}
+                    <th>Sob encomenda</th><th>Situação</th><th>Ações</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in produtos %}
+                <tr class="{{ 'linha-inativa' if not p.ativo }}">
+                    <td>{{ p.codigo_interno }}</td>
+                    <td>{{ p.codigo_fabricante }}</td>
+                    <td>{{ p.nome }}</td>
+                    <td>{{ p.fornecedor.nome }}</td>
+                    <td>{{ p.modelo or "—" }}</td>
+                    {% if mostra_custo %}
+                    <td class="numero">R$ {{ "%.2f" | format(p.custo_padrao) | replace(".", ",") }}</td>
+                    {% endif %}
+                    <td>{{ "Sim" if p.sob_encomenda else "Não" }}</td>
+                    <td>{{ m.etiqueta("ativo" if p.ativo else "inativo") }}</td>
+                    <td>
+                        <div class="acoes-linha">
+                            <a href="/cadastros/produtos?editar={{ p.id }}" class="botao botao-secundario botao-pequeno">Editar</a>
+                            {% if p.ativo %}
+                            <form method="post" action="/cadastros/produtos/{{ p.id }}/inativar"
+                                  data-confirmar="Inativar o produto {{ p.codigo_interno }}?">
+                                <button type="submit" class="botao botao-secundario botao-pequeno">Inativar</button>
+                            </form>
+                            {% else %}
+                            <form method="post" action="/cadastros/produtos/{{ p.id }}/reativar">
+                                <button type="submit" class="botao botao-secundario botao-pequeno">Reativar</button>
+                            </form>
+                            {% endif %}
+                            <!-- RN04: o backend recusa se o produto tiver peças ou vendas -->
+                            <form method="post" action="/cadastros/produtos/{{ p.id }}/excluir"
+                                  data-confirmar="Excluir o produto {{ p.codigo_interno }}? Só é possível se ele não tiver peças nem vendas.">
+                                <button type="submit" class="botao botao-perigo botao-pequeno">Excluir</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+        {{ m.vazio("Nenhum produto encontrado.") }}
+    {% endif %}
+</section>
+{% endblock %}

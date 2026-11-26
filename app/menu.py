@@ -14,6 +14,8 @@ MENU = [
     # (área, título, endereço, permissão necessária)
     ("Envios", "Envios de amanhã", "/envios", "ver_envios"),
     ("Estoque", "Estoque", "/estoque", "ver_estoque"),
+    ("Cadastros", "Produtos", "/cadastros/produtos", "gerenciar_produtos"),
+    ("Cadastros", "Fornecedores", "/cadastros/fornecedores", "gerenciar_fornecedores"),
 ]
 
 

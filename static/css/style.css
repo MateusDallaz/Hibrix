@@ -275,7 +275,28 @@ a { color: var(--cor-primaria); }
 /* Origem do envio: interno x drop (o principal da lista "Envios de amanhã") */
 .etiqueta-interno                       { background: var(--verde-fundo);    color: var(--verde-texto); }
 .etiqueta-drop                          { background: var(--roxo-fundo);     color: var(--roxo-texto); }
-/* enviada, vendida_balcao e concluida ficam no cinza padrão (processo encerrado) */
+/* Situação de cadastro */
+.etiqueta-ativo                         { background: var(--verde-fundo);    color: var(--verde-texto); }
+/* enviada, vendida_balcao, concluida e inativo ficam no cinza padrão (encerrado) */
+
+/* Abas (ex.: T06 Produtos | Fornecedores) */
+.abas { display: flex; gap: 4px; border-bottom: 1px solid var(--cor-borda); margin-bottom: 16px; }
+.abas a {
+    padding: 8px 16px;
+    text-decoration: none;
+    color: var(--cor-texto-suave);
+    border-bottom: 3px solid transparent;
+}
+.abas a.ativo { color: var(--cor-texto); border-bottom-color: var(--cor-primaria); font-weight: 600; }
+
+/* Caixa de marcar (checkbox) com o texto ao lado */
+.campo-marcar { flex-direction: row; align-items: center; gap: 8px; }
+.campo-marcar input { width: 18px; height: 18px; }
+
+/* Botões de ação dentro da linha da tabela */
+.acoes-linha { display: flex; gap: 6px; flex-wrap: wrap; }
+.acoes-linha form { margin: 0; }
+.linha-inativa { color: var(--cor-texto-suave); }
 
 /* 5. CELULAR -------------------------------------------------------------- */
 @media (max-width: 800px) {

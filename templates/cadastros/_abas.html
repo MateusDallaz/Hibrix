@@ -1,0 +1,9 @@
+{# Abas da T06. Cada aba só aparece para quem tem a permissão dela (RN24). #}
+<nav class="abas" aria-label="Abas de cadastros">
+    {% if tem_permissao(usuario, "gerenciar_produtos") %}
+    <a href="/cadastros/produtos" class="{{ 'ativo' if aba == 'produtos' }}">Produtos</a>
+    {% endif %}
+    {% if tem_permissao(usuario, "gerenciar_fornecedores") %}
+    <a href="/cadastros/fornecedores" class="{{ 'ativo' if aba == 'fornecedores' }}">Fornecedores</a>
+    {% endif %}
+</nav>

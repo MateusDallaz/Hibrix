@@ -11,6 +11,7 @@
 //   data-fechar-alerta      botão "×" que fecha uma mensagem
 //   data-confirmar="texto"  no <form>: pede confirmação antes de enviar
 //   data-codigo             no <input>: normaliza o código ao sair do campo (RN02)
+//   data-sugerir-encomenda  no <form> de produto: avisa código terminado em X (RN39)
 
 // 1. Menu lateral no celular ------------------------------------------------
 document.querySelectorAll("[data-alternar-menu]").forEach(function (botao) {
@@ -64,13 +65,35 @@ window.addEventListener("pageshow", function () {
 // 4. Normalizar códigos (RN02) ----------------------------------------------
 // "ft - 4042" vira "FT4042": maiúsculas, sem espaços e sem hífen.
 // Os zeros à esquerda são mantidos. Só mostra ao usuário como o código vai
-// ficar; o backend normaliza de novo antes de gravar.
+// ficar; o backend normaliza de novo antes de gravar (normalizar_codigo em
+// app/validations/cadastros.py, que também remove os traços "–" e "—").
 function normalizarCodigo(texto) {
-    return texto.toUpperCase().replace(/[\s-]/g, "");
+    return texto.toUpperCase().replace(/[\s\-–—]/g, "");
 }
 
 document.querySelectorAll("input[data-codigo]").forEach(function (campo) {
     campo.addEventListener("change", function () {
         campo.value = normalizarCodigo(campo.value);
     });
+});
+
+// 5. Sugestão de produto sob encomenda (RN39) --------------------------------
+// Código terminado em X costuma ser engate de inox sob encomenda. O aviso
+// aparece enquanto a caixa "sob encomenda" estiver desmarcada. É só uma
+// sugestão: o usuário decide.
+document.querySelectorAll("form[data-sugerir-encomenda]").forEach(function (formulario) {
+    var aviso = formulario.querySelector("[data-aviso-encomenda]");
+    var caixa = formulario.querySelector("input[name=sob_encomenda]");
+    var codigos = formulario.querySelectorAll("input[data-codigo]");
+
+    function conferir() {
+        var terminaEmX = Array.prototype.some.call(codigos, function (campo) {
+            return normalizarCodigo(campo.value).slice(-1) === "X";
+        });
+        aviso.hidden = !(terminaEmX && !caixa.checked);
+    }
+
+    codigos.forEach(function (campo) { campo.addEventListener("input", conferir); });
+    caixa.addEventListener("change", conferir);
+    conferir();
 });

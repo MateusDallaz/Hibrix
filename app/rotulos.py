@@ -34,6 +34,9 @@ ROTULOS = {
     "manual": "Manual",
     # Condição na devolução (CONDICOES_DEVOLUCAO); "avariada" já está acima
     "apta": "Apta para venda",
+    # Situação de cadastros (campo ativo de fornecedores, produtos, usuários...)
+    "ativo": "Ativo",
+    "inativo": "Inativo",
 }
 
 

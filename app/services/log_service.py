@@ -45,3 +45,22 @@ def registrar_log(sessao, tipo, acao, nivel="info", usuario_id=None, email_tenta
         detalhes=detalhes,
         ip=ip,
     ))
+
+
+def aplicar_mudancas(objeto, novos_valores):
+    """
+    Copia os valores novos para o objeto do banco e devolve um texto com o
+    que mudou, para o "detalhes" do log de auditoria. Exemplo:
+        "nome: Calha FT → Calha FT dianteira; custo_padrao: 150.00 → 155.00"
+    Devolve texto vazio quando nada mudou.
+
+    Atenção (RN52): não use com campos sensíveis, como senha_hash ou tokens,
+    porque o valor antigo e o novo iriam para o log.
+    """
+    mudancas = []
+    for campo, valor_novo in novos_valores.items():
+        valor_antigo = getattr(objeto, campo)
+        if valor_antigo != valor_novo:
+            mudancas.append(f"{campo}: {valor_antigo} → {valor_novo}")
+            setattr(objeto, campo, valor_novo)
+    return "; ".join(mudancas)
