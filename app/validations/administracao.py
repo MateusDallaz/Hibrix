@@ -1,5 +1,5 @@
 """
-Validações da T07 Administração: usuários e perfis (seção 10 do planejamento).
+Validações da T07 Administração: usuários, perfis e contas do ML (seção 10 do planejamento).
 
 Mesmo padrão de validations/cadastros.py: devolve (dados, erros).
 Aqui só o que dá para conferir olhando o dado. As regras de nível (RN43),
@@ -9,6 +9,7 @@ banco e de quem está fazendo a ação.
 from app.telas import TELAS
 from app.validations.cadastros import converter_id, limpar_texto
 from app.validations.usuario import email_valido, normalizar_email, senha_valida
+from app.validations.vendas import converter_numero_ml
 
 NIVEIS_CRIAVEIS = (2, 3)  # o nível 1 é só do Desenvolvedor, criado pelo script (RN42)
 TAMANHO_MAX_SENHA = 128
@@ -65,3 +66,25 @@ def validar_perfil(nome, nivel, tela_inicial):
         erros["tela_inicial"] = "Escolha a tela inicial."
 
     return {"nome": nome, "nivel": nivel, "tela_inicial": tela_inicial}, erros
+
+
+def validar_conta_ml(apelido, seller_id):
+    """
+    Conta do Mercado Livre (aba Contas do ML).
+    - apelido: nome curto para reconhecer a conta na tela ("CS Peças", "Conta 2").
+    - seller_id: número da conta no ML. Só dígitos, igual ao número do pedido.
+      Quando a conta for conectada (RF06), o ML devolve esse número junto com
+      o token, e o sistema confere se é a mesma conta (RN33).
+    """
+    erros = {}
+    apelido = limpar_texto(apelido)
+    if not apelido:
+        erros["apelido"] = "Informe o apelido da conta."
+    elif len(apelido) > 50:
+        erros["apelido"] = "O apelido pode ter no máximo 50 caracteres."
+
+    seller_id, erro = converter_numero_ml(seller_id, True, "número da conta")
+    if erro:
+        erros["seller_id"] = erro
+
+    return {"apelido": apelido, "seller_id": seller_id}, erros

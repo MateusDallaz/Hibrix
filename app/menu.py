@@ -21,6 +21,7 @@ MENU = [
     ("Cadastros", "Fornecedores", "/cadastros/fornecedores", ["gerenciar_fornecedores"]),
     ("Administração", "Usuários", "/administracao/usuarios", ["gerenciar_usuarios"]),
     ("Administração", "Perfis", "/administracao/perfis", ["gerenciar_perfis"]),
+    ("Administração", "Contas do ML", "/administracao/contas-ml", ["gerenciar_contas_ml"]),
 ]
 
 

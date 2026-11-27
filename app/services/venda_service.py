@@ -18,6 +18,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.database import transacao
+from app.datas import agora
 from app.models import Alocacao, ContaML, Importacao, Venda
 from app.services import cruzamento_service
 from app.services.coleta_service import proximo_dia_coleta
@@ -132,14 +133,17 @@ def registrar_venda_manual(formulario, ator, ip):
         if dados["pack_id"] and sessao.query(Venda.id).filter(
                 Venda.pedido_ml == dados["pack_id"]).first():
             erros["pack_id"] = "Este número já é um pedido cadastrado (RN06)."
-        if dados["conta_ml_id"] and sessao.get(ContaML, dados["conta_ml_id"]) is None:
-            erros["conta_ml_id"] = "Conta não encontrada."
+        if dados["conta_ml_id"]:
+            conta = sessao.get(ContaML, dados["conta_ml_id"])
+            if conta is None or not conta.ativa:
+                erros["conta_ml_id"] = "Conta não encontrada ou inativa."
         if erros:
             raise ErroNegocio(MSG_CORRIJA, erros)
 
         # Cada venda manual fica registrada no histórico de importações (RF15)
         importacao = Importacao(origem="manual", qtd_importadas=1, qtd_ignoradas=0,
-                                conta_ml_id=dados["conta_ml_id"], usuario_id=ator.id)
+                                conta_ml_id=dados["conta_ml_id"], usuario_id=ator.id,
+                                data_hora=agora())  # horário de Brasília (app/datas.py)
         sessao.add(importacao)
         sessao.flush()
 
@@ -210,18 +214,27 @@ def cancelar_venda(venda_id, ator, ip):
         venda = buscar_venda(sessao, venda_id)
         if not pode_cancelar(venda):
             raise ErroNegocio(f"Pedido {venda.pedido_ml}: venda {venda.status} não pode ser cancelada (RN14).")
-
-        liberadas = []
-        for alocacao in list(venda.alocacoes):
-            alocacao.peca.status = "disponivel"
-            liberadas.append(str(alocacao.peca_id))
-            sessao.delete(alocacao)  # a peça não atende mais esta venda
-
-        anterior = venda.status
-        venda.status = "cancelada"
-        registrar_log(sessao, "auditoria", "venda_cancelada", usuario_id=ator.id,
-                      entidade="vendas", entidade_id=venda.id,
-                      detalhes=f"pedido {venda.pedido_ml}: {anterior} → cancelada"
-                               + (f"; peças liberadas: {', '.join(liberadas)}" if liberadas else ""),
-                      ip=ip)
+        cancelar_na_sessao(sessao, venda, ator, ip)
         return venda
+
+
+def cancelar_na_sessao(sessao, venda, ator, ip, motivo=""):
+    """
+    O cancelamento em si, usando a sessão de quem chamou. Usado pelo botão
+    Cancelar e pela importação da planilha (venda cancelada no ML), para as
+    duas seguirem a mesma regra. Quem chama confere pode_cancelar() antes.
+    """
+    liberadas = []
+    for alocacao in list(venda.alocacoes):
+        alocacao.peca.status = "disponivel"
+        liberadas.append(str(alocacao.peca_id))
+        sessao.delete(alocacao)  # a peça não atende mais esta venda
+
+    anterior = venda.status
+    venda.status = "cancelada"
+    registrar_log(sessao, "auditoria", "venda_cancelada", usuario_id=ator.id,
+                  entidade="vendas", entidade_id=venda.id,
+                  detalhes=f"pedido {venda.pedido_ml}: {anterior} → cancelada"
+                           + (f"; peças liberadas: {', '.join(liberadas)}" if liberadas else "")
+                           + (f" ({motivo})" if motivo else ""),
+                  ip=ip)

@@ -85,8 +85,10 @@ cp .env.example .env            # Linux/Mac
 python -m scripts.criar_banco
 
 # 5. Subir a aplicação
-uvicorn app.main:app --reload
+python -m uvicorn app.main:app --reload
 ```
+
+> Use `python -m uvicorn` em vez de só `uvicorn`. No Windows 11, o Controle Inteligente de Aplicativos pode bloquear o `uvicorn.exe` criado dentro do `.venv`; chamando pelo Python, funciona em qualquer máquina.
 
 Abra http://127.0.0.1:8000. A rota `/saude` mostra se a aplicação e o banco estão respondendo.
 

@@ -76,6 +76,10 @@ def validar_venda_manual(formulario):
     elif data_venda and data_limite < data_venda.date():
         erros["data_limite_envio"] = "A data limite não pode ser anterior à data da venda (RN11)."
 
+    conta_ml_id = converter_id(formulario.get("conta_ml_id"))
+    if conta_ml_id is None:  # RN31: toda venda do ML fica ligada à conta de origem
+        erros["conta_ml_id"] = "Escolha a conta do ML."
+
     dados = {
         "pedido_ml": pedido_ml,
         "pack_id": pack_id,
@@ -83,6 +87,6 @@ def validar_venda_manual(formulario):
         "quantidade": quantidade,
         "data_venda": data_venda,
         "data_limite_envio": data_limite,
-        "conta_ml_id": converter_id(formulario.get("conta_ml_id")),  # opcional por enquanto
+        "conta_ml_id": conta_ml_id,
     }
     return dados, erros

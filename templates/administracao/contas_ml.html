@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% import "partes/macros.html" as m %}
+{% set aba = "contas_ml" %}
+
+{% block conteudo %}
+<div class="cabecalho-pagina"><h1>Administração</h1></div>
+{% include "administracao/_abas.html" %}
+
+{% if erro_geral %}<p class="alerta alerta-erro">{{ erro_geral }}</p>{% endif %}
+
+<!-- Formulário: vazio = nova conta; com id = edição -->
+<section class="cartao">
+    <h2>{{ "Editar conta" if form.id else "Nova conta do Mercado Livre" }}</h2>
+    <form method="post" action="/administracao/contas-ml/salvar" class="formulario">
+        <input type="hidden" name="id" value="{{ form.id or '' }}">
+        <div class="formulario-grade">
+            {{ m.campo("apelido", "Apelido", valor=form.apelido, erro=erros.apelido, obrigatorio=True,
+                       ajuda="Nome curto para reconhecer a conta, ex.: CS Peças",
+                       atributos={"maxlength": 50}) }}
+            {% set trava = {"readonly": ""} if form.conectada else {} %}
+            {{ m.campo("seller_id", "Número da conta no ML", valor=form.seller_id, erro=erros.seller_id,
+                       obrigatorio=True,
+                       ajuda="Conta já conectada: o número não muda" if form.conectada
+                             else "ID do vendedor. Não pode repetir outra conta (RN33)",
+                       atributos=dict({"inputmode": "numeric", "maxlength": 19}, **trava)) }}
+        </div>
+        <div class="acoes">
+            <button type="submit" class="botao">Salvar</button>
+            {% if form.id %}<a href="/administracao/contas-ml" class="botao botao-secundario">Cancelar edição</a>{% endif %}
+        </div>
+    </form>
+    <p class="ajuda">A conexão pela API do Mercado Livre (tokens) será feita nesta mesma aba.
+        Até lá, as vendas da conta entram por planilha ou cadastro manual.</p>
+</section>
+
+<section class="cartao">
+    <h2>Contas do ML</h2>
+    {% if contas %}
+    <div class="tabela-rolagem">
+        <table class="tabela">
+            <thead>
+                <tr><th>Apelido</th><th>Número da conta</th><th>Conexão com a API</th><th>Situação</th><th>Ações</th></tr>
+            </thead>
+            <tbody>
+                {% for c in contas %}
+                <tr class="{{ 'linha-inativa' if not c.ativa }}">
+                    <td>{{ c.apelido }}</td>
+                    <td>{{ c.seller_id }}</td>
+                    {# RN41: a tela mostra só se há token e até quando vale, nunca o token #}
+                    <td>{% if c.access_token %}Conectada{% if c.expira_em %} · token até {{ c.expira_em.strftime("%d/%m/%Y %H:%M") }}{% endif %}
+                        {% else %}Não conectada{% endif %}</td>
+                    <td>{{ m.etiqueta("ativo" if c.ativa else "inativo") }}</td>
+                    <td>
+                        <div class="acoes-linha">
+                            <a href="/administracao/contas-ml?editar={{ c.id }}" class="botao botao-secundario botao-pequeno">Editar</a>
+                            {% if c.ativa %}
+                            <form method="post" action="/administracao/contas-ml/{{ c.id }}/inativar"
+                                  data-confirmar="Inativar a conta {{ c.apelido }}? Ela não poderá receber novas vendas.">
+                                <button type="submit" class="botao botao-secundario botao-pequeno">Inativar</button>
+                            </form>
+                            {% else %}
+                            <form method="post" action="/administracao/contas-ml/{{ c.id }}/reativar">
+                                <button type="submit" class="botao botao-secundario botao-pequeno">Reativar</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+        {{ m.vazio("Nenhuma conta do ML cadastrada.") }}
+    {% endif %}
+</section>
+{% endblock %}

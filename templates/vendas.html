@@ -7,6 +7,38 @@
 
 {% if erro_geral %}<p class="alerta alerta-erro">{{ erro_geral }}</p>{% endif %}
 
+{# Lista de contas ativas no formato do macro selecao: [(id, apelido), ...] #}
+{% set opcoes_contas = [] %}
+{% for c in contas %}{% set _ = opcoes_contas.append((c.id, c.apelido)) %}{% endfor %}
+
+{# RF07: importação da planilha exportada do ML (permissão sincronizar/importar) #}
+{% if tem_permissao(usuario, "sincronizar_vendas") %}
+<section class="cartao">
+    <h2>Importar planilha de vendas do ML</h2>
+    {% if contas %}
+    <form method="post" action="/vendas/importar" enctype="multipart/form-data" class="formulario">
+        <div class="formulario-grade">
+            {{ m.selecao("conta_ml_id", "Conta do ML", opcoes_contas, selecionado=form_importacao.conta_ml_id,
+                         erro=erros_importacao.conta_ml_id, obrigatorio=True) }}
+            <div class="campo{{ ' campo-com-erro' if erros_importacao.arquivo }}">
+                <label for="arquivo">Planilha (.xlsx ou .csv) <span class="obrigatorio" title="Obrigatório">*</span></label>
+                <input type="file" id="arquivo" name="arquivo" accept=".xlsx,.csv" required>
+                <small class="ajuda">O relatório "Vendas" baixado do ML, sem alterar as colunas</small>
+                {% if erros_importacao.arquivo %}<small class="erro-campo">{{ erros_importacao.arquivo }}</small>{% endif %}
+            </div>
+        </div>
+        <div class="acoes">
+            <button type="submit" class="botao">Importar</button>
+        </div>
+    </form>
+    <p class="ajuda">Pedidos já cadastrados não são duplicados (RN06). Vendas canceladas no ML são canceladas aqui
+        e liberam as peças. Vendas Full e situações não reconhecidas são ignoradas e listadas no relatório.</p>
+    {% else %}
+    <p class="ajuda">Cadastre uma conta em Administração › Contas do ML para importar planilhas (RN31).</p>
+    {% endif %}
+</section>
+{% endif %}
+
 {# RF08: o formulário só aparece para quem pode cadastrar venda manual #}
 {% if tem_permissao(usuario, "cadastrar_venda_manual") %}
 <section class="cartao">
@@ -28,12 +60,8 @@
             {{ m.campo("data_limite_envio", "Data limite de envio", tipo="date", valor=form.data_limite_envio,
                        erro=erros.data_limite_envio, obrigatorio=True,
                        ajuda="Não pode ser anterior à data da venda (RN11)") }}
-            {% if contas %}
-            {% set opcoes = [] %}
-            {% for c in contas %}{% set _ = opcoes.append((c.id, c.apelido)) %}{% endfor %}
-            {{ m.selecao("conta_ml_id", "Conta do ML", opcoes, selecionado=form.conta_ml_id,
-                         erro=erros.conta_ml_id, vazio="Sem conta") }}
-            {% endif %}
+            {{ m.selecao("conta_ml_id", "Conta do ML", opcoes_contas, selecionado=form.conta_ml_id,
+                         erro=erros.conta_ml_id, obrigatorio=True) }}
         </div>
         <div class="acoes">
             <button type="submit" class="botao">Cadastrar venda</button>
@@ -109,4 +137,43 @@
         {{ m.vazio("Nenhuma venda encontrada.") }}
     {% endif %}
 </section>
+{# RF15: histórico de importações (planilha e venda manual; a API entra no RF06) #}
+{% if tem_permissao(usuario, "sincronizar_vendas") %}
+<section class="cartao" id="importacoes">
+    <h2>Histórico de importações</h2>
+    {% if importacoes %}
+    <div class="tabela-rolagem">
+        <table class="tabela">
+            <thead>
+                <tr><th>Data</th><th>Origem</th><th>Conta</th><th>Usuário</th>
+                    <th class="numero">Importadas</th><th class="numero">Ignoradas</th><th>Relatório</th></tr>
+            </thead>
+            <tbody>
+                {% for imp, apelido, nome_usuario in importacoes %}
+                <tr>
+                    <td>{{ imp.data_hora.strftime("%d/%m/%Y %H:%M") }}</td>
+                    <td>{{ imp.origem | rotulo }}</td>
+                    <td>{{ apelido or "—" }}</td>
+                    <td>{{ nome_usuario }}</td>
+                    <td class="numero">{{ imp.qtd_importadas }}</td>
+                    <td class="numero">{{ imp.qtd_ignoradas }}</td>
+                    <td>
+                        {% if imp.relatorio %}
+                        <details class="relatorio">
+                            <summary>Ver linhas</summary>
+                            <pre>{{ imp.relatorio }}</pre>
+                        </details>
+                        {% else %}—{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="ajuda">Mostrando as 30 importações mais recentes.</p>
+    {% else %}
+        {{ m.vazio("Nenhuma importação registrada.") }}
+    {% endif %}
+</section>
+{% endif %}
 {% endblock %}

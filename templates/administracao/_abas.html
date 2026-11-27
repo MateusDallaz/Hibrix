@@ -6,4 +6,7 @@
     {% if tem_permissao(usuario, "gerenciar_perfis") %}
     <a href="/administracao/perfis" class="{{ 'ativo' if aba == 'perfis' }}">Perfis</a>
     {% endif %}
+    {% if tem_permissao(usuario, "gerenciar_contas_ml") %}
+    <a href="/administracao/contas-ml" class="{{ 'ativo' if aba == 'contas_ml' }}">Contas do ML</a>
+    {% endif %}
 </nav>

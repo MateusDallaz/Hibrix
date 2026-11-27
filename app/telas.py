@@ -20,7 +20,8 @@ TELAS = {
     "cadastros": {"nome": "T06 Cadastros", "url": "/cadastros",
                   "permissoes": ["gerenciar_produtos", "gerenciar_fornecedores"]},
     "administracao": {"nome": "T07 Administração", "url": "/administracao",
-                      "permissoes": ["gerenciar_usuarios", "gerenciar_perfis"]},
+                      "permissoes": ["gerenciar_usuarios", "gerenciar_perfis",
+                                     "gerenciar_contas_ml"]},
 }
 
 
