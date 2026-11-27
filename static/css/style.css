@@ -376,3 +376,18 @@ a { color: var(--cor-primaria); }
     white-space: pre-wrap;
     font-size: 0.85rem;
 }
+
+/* Ordenação das tabelas (main.js, seção 6): o título da coluna vira um botão */
+.botao-ordenar {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    cursor: pointer; /* mostra que o título é clicável */
+    text-align: inherit;
+}
+.botao-ordenar:hover { color: var(--cor-texto); text-decoration: underline; }
+/* A seta aparece só na coluna que está ordenando (aria-sort é posto pelo JS) */
+th[aria-sort="ascending"] .botao-ordenar::after { content: " ▲"; }
+th[aria-sort="descending"] .botao-ordenar::after { content: " ▼"; }

@@ -7,7 +7,8 @@ Duas operações diferentes, que é importante não confundir:
    Só para as vendas com data limite até o dia de coleta (RN35) e para os
    produtos sob encomenda (RN36). A peça reservada sai do "Disponível" e
    não pode mais ser vendida no balcão (RN25). Aqui a venda ganha a origem
-   definitiva: "interno" ou "drop".
+   definitiva: "interno" ou "drop". Única exceção: a venda drop sem cadastro
+   que ainda está Pendente é cruzada de novo (ver filtro_drop_sem_cadastro).
 
 2. PREVISÃO (prever_vendas) — NÃO grava nada (RN34).
    Para as vendas dos dias seguintes. É só uma simulação com o estoque de
@@ -56,6 +57,32 @@ def vendas_aguardando_definicao(sessao):
     )
 
 
+def filtro_drop_sem_cadastro():
+    """
+    RN35 (regra nova, decidida em 27/11/2026): venda que foi para o drop por
+    não ter produto cadastrado (RN07) e que ainda está Pendente, isto é, ainda
+    não foi pedida ao fornecedor (RN13). Ela volta para o cruzamento: se o
+    produto foi cadastrado e tem peça Disponível, passa a sair do estoque interno.
+    """
+    return ((Venda.canal == "ml") & (Venda.status == "pendente")
+            & (Venda.origem_envio == "drop") & (Venda.produto_id.is_(None)))
+
+
+def vendas_para_cruzar(sessao):
+    """
+    As vendas que a reserva analisa, todas juntas na ordem da RN09:
+    as "a definir" e as drop sem cadastro ainda Pendentes (filtro acima).
+    """
+    a_definir = ((Venda.canal == "ml") & (Venda.status == "pendente")
+                 & (Venda.origem_envio == "a_definir"))
+    return (
+        sessao.query(Venda)
+        .filter(a_definir | filtro_drop_sem_cadastro())
+        .order_by(*ORDEM_DE_PRIORIDADE)
+        .all()
+    )
+
+
 def reservar_vendas(sessao, dia_coleta):
     """
     Define a origem e reserva as peças. Recebe a sessão de quem chamou, para
@@ -64,7 +91,10 @@ def reservar_vendas(sessao, dia_coleta):
     """
     resumo = {"interno": 0, "drop": 0, "sem_cadastro": 0}
 
-    for venda in vendas_aguardando_definicao(sessao):
+    for venda in vendas_para_cruzar(sessao):
+        # Venda que já tinha ido para o drop por falta de cadastro (regra nova da RN35)
+        ja_era_drop = venda.origem_envio == "drop"
+
         # Uma venda sem produto pode ter ganhado cadastro depois que entrou
         if venda.produto_id is None:
             produto = encontrar_produto(sessao, venda.sku_venda)
@@ -72,9 +102,12 @@ def reservar_vendas(sessao, dia_coleta):
         else:
             produto = venda.produto
 
+        if ja_era_drop and produto is None:
+            continue  # continua drop sem cadastro; já foi contada na reserva anterior
+
         na_janela = venda.data_limite_envio <= dia_coleta  # RN35
         sob_encomenda = produto is not None and produto.sob_encomenda  # RN36
-        if not na_janela and not sob_encomenda:
+        if not ja_era_drop and not na_janela and not sob_encomenda:
             continue  # venda futura: fica só na previsão
 
         if produto is None:  # RN07
@@ -100,6 +133,10 @@ def reservar_vendas(sessao, dia_coleta):
                 sessao.add(Alocacao(venda_id=venda.id, peca_id=peca.id))
             venda.origem_envio = "interno"
             resumo["interno"] += 1
+        elif ja_era_drop:
+            # Ganhou cadastro mas não há peças para toda a quantidade (RN10):
+            # continua drop. Agora tem produto, então não volta mais ao cruzamento.
+            pass
         elif na_janela:
             venda.origem_envio = "drop"
             resumo["drop"] += 1

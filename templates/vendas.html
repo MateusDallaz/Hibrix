@@ -105,10 +105,10 @@
 
     {% if vendas %}
     <div class="tabela-rolagem">
-        <table class="tabela">
+        <table class="tabela" data-ordenavel>
             <thead>
                 <tr>
-                    <th>Data da venda</th><th>Conta</th><th>Pedido</th><th>SKU / Produto</th>
+                    <th>Data da venda</th><th>Conta</th><th>Pedido</th><th>SKU da venda</th>
                     <th class="numero">Qtd</th><th>Data limite</th><th>Origem</th><th>Status</th><th>Ações</th>
                 </tr>
             </thead>
@@ -118,10 +118,7 @@
                     <td>{{ v.data_venda.strftime("%d/%m/%Y %H:%M") }}</td>
                     <td>{{ v.conta_ml.apelido if v.conta_ml else "—" }}</td>
                     <td>{{ v.pedido_ml }}</td>
-                    <td>
-                        {% if v.produto %}{{ v.produto.codigo_interno }} · {{ v.produto.nome }}
-                        {% else %}{{ v.sku_venda }} <span class="etiqueta etiqueta-cancelada">SKU sem cadastro</span>{% endif %}
-                    </td>
+                    <td>{{ m.sku_da_venda(v) }}</td>
                     <td class="numero">{{ v.quantidade }}</td>
                     <td>{{ v.data_limite_envio.strftime("%d/%m/%Y") if v.data_limite_envio else "—" }}</td>
                     <td>{{ m.etiqueta(v.origem_envio) }}</td>
@@ -143,10 +140,10 @@
     <h2>Histórico de importações</h2>
     {% if importacoes %}
     <div class="tabela-rolagem">
-        <table class="tabela">
+        <table class="tabela" data-ordenavel>
             <thead>
                 <tr><th>Data</th><th>Origem</th><th>Conta</th><th>Usuário</th>
-                    <th class="numero">Importadas</th><th class="numero">Ignoradas</th><th>Relatório</th></tr>
+                    <th class="numero">Importadas</th><th class="numero">Ignoradas</th><th data-sem-ordenar>Relatório</th></tr>
             </thead>
             <tbody>
                 {% for imp, apelido, nome_usuario in importacoes %}

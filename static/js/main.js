@@ -12,6 +12,9 @@
 //   data-confirmar="texto"  no <form>: pede confirmação antes de enviar
 //   data-codigo             no <input>: normaliza o código ao sair do campo (RN02)
 //   data-sugerir-encomenda  no <form> de produto: avisa código terminado em X (RN39)
+//   data-ordenavel          na <table>: clicar no título da coluna ordena as linhas
+//   data-sem-ordenar        no <th>: aquela coluna não ordena
+//   data-valor="..."        no <td>: valor usado na ordenação no lugar do texto
 
 // 1. Menu lateral no celular ------------------------------------------------
 document.querySelectorAll("[data-alternar-menu]").forEach(function (botao) {
@@ -96,4 +99,130 @@ document.querySelectorAll("form[data-sugerir-encomenda]").forEach(function (form
     codigos.forEach(function (campo) { campo.addEventListener("input", conferir); });
     caixa.addEventListener("change", conferir);
     conferir();
+});
+
+// 6. Ordenar tabelas pelo cabeçalho -------------------------------------------
+// Na <table data-ordenavel>, clicar no título da coluna ordena as linhas.
+// 1º clique: crescente; 2º clique: decrescente. É só no navegador: não
+// recarrega a página e não muda nada no banco.
+//
+// O valor de cada célula vem do atributo data-valor (se existir) ou do texto.
+// O tipo de dado é descoberto pela coluna inteira:
+//   - todas as células são data (dd/mm/aaaa ou dd/mm/aaaa hh:mm) → ordena como data;
+//   - todas são número ou moeda ("R$ 1.234,56", "12")           → ordena como número;
+//   - senão → texto em português, sem diferenciar maiúsculas e acentos, com
+//     os números dentro do texto comparados como números ("FT4042" < "FT10000").
+// Células vazias ou com "—" ficam sempre no fim, nas duas ordens.
+// Colunas sem título, "Ações" ou com data-sem-ordenar no <th> não ordenam.
+
+var REGEX_DATA = /^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2}))?/;
+var REGEX_NUMERO = /^-?(R\$\s*)?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?$/;
+
+// Texto da célula sem espaços repetidos (ou o data-valor, se a célula tiver)
+function valorDaCelula(celula) {
+    if (celula.dataset.valor !== undefined) {
+        return celula.dataset.valor.trim();
+    }
+    return celula.textContent.replace(/\s+/g, " ").trim();
+}
+
+function estaVazio(texto) {
+    return texto === "" || texto === "—";
+}
+
+// "27/11/2026 16:30" → número que cresce com a data (aaaammddhhmm)
+function dataParaNumero(texto) {
+    var p = REGEX_DATA.exec(texto);
+    return Number(p[3] + p[2] + p[1] + (p[4] || "00") + (p[5] || "00"));
+}
+
+// "R$ 1.234,56" → 1234.56 (tira "R$" e o ponto do milhar; vírgula vira ponto)
+function textoParaNumero(texto) {
+    return Number(texto.replace("R$", "").trim().replace(/\./g, "").replace(",", "."));
+}
+
+// Olha a coluna toda e decide como comparar: "data", "numero" ou "texto"
+function tipoDaColuna(valores) {
+    var preenchidos = valores.filter(function (v) { return !estaVazio(v); });
+    if (preenchidos.length === 0) {
+        return "texto";
+    }
+    if (preenchidos.every(function (v) { return REGEX_DATA.test(v); })) {
+        return "data";
+    }
+    if (preenchidos.every(function (v) { return REGEX_NUMERO.test(v); })) {
+        return "numero";
+    }
+    return "texto";
+}
+
+function ordenarTabela(tabela, indice, crescente) {
+    var corpo = tabela.tBodies[0];
+    var linhas = Array.prototype.slice.call(corpo.rows);
+    var valores = linhas.map(function (linha) {
+        var celula = linha.cells[indice];
+        return celula ? valorDaCelula(celula) : "";
+    });
+    var tipo = tipoDaColuna(valores);
+
+    // Junta cada linha com o seu valor e a posição original (para empates)
+    var itens = linhas.map(function (linha, i) {
+        return { linha: linha, texto: valores[i], posicao: i };
+    });
+
+    itens.sort(function (a, b) {
+        var vazioA = estaVazio(a.texto);
+        var vazioB = estaVazio(b.texto);
+        if (vazioA || vazioB) {
+            // vazio sempre no fim, sem depender de crescente/decrescente
+            return vazioA === vazioB ? a.posicao - b.posicao : (vazioA ? 1 : -1);
+        }
+        var resultado;
+        if (tipo === "data") {
+            resultado = dataParaNumero(a.texto) - dataParaNumero(b.texto);
+        } else if (tipo === "numero") {
+            resultado = textoParaNumero(a.texto) - textoParaNumero(b.texto);
+        } else {
+            // numeric: true faz a "ordem natural"; sensitivity "base" ignora maiúsculas e acentos
+            resultado = a.texto.localeCompare(b.texto, "pt-BR", { numeric: true, sensitivity: "base" });
+        }
+        if (resultado === 0) {
+            return a.posicao - b.posicao; // empate: mantém a ordem que veio do servidor
+        }
+        return crescente ? resultado : -resultado;
+    });
+
+    // Recoloca as linhas na nova ordem (appendChild move a linha que já existe)
+    itens.forEach(function (item) { corpo.appendChild(item.linha); });
+}
+
+document.querySelectorAll("table[data-ordenavel]").forEach(function (tabela) {
+    if (!tabela.tHead || !tabela.tBodies[0]) {
+        return;
+    }
+    var titulos = tabela.tHead.rows[0].cells;
+
+    Array.prototype.forEach.call(titulos, function (th, indice) {
+        var nome = th.textContent.trim();
+        if (nome === "" || nome === "Ações" || th.hasAttribute("data-sem-ordenar")) {
+            return; // coluna só de botões: não ordena
+        }
+        // O título vira um botão: funciona com o mouse e com o teclado (Tab + Enter)
+        var botao = document.createElement("button");
+        botao.type = "button";
+        botao.className = "botao-ordenar";
+        botao.textContent = nome;
+        th.textContent = "";
+        th.appendChild(botao);
+
+        botao.addEventListener("click", function () {
+            // Se já estava crescente, inverte; em qualquer outro caso, começa crescente
+            var crescente = th.getAttribute("aria-sort") !== "ascending";
+            Array.prototype.forEach.call(titulos, function (outro) {
+                outro.removeAttribute("aria-sort"); // tira a seta das outras colunas
+            });
+            th.setAttribute("aria-sort", crescente ? "ascending" : "descending");
+            ordenarTabela(tabela, indice, crescente);
+        });
+    });
 });

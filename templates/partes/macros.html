@@ -52,6 +52,23 @@
 <span class="etiqueta etiqueta-{{ codigo }}">{{ codigo | rotulo }}</span>
 {%- endmacro %}
 
+{#
+    RN07: venda cujo SKU não bate com nenhum produto cadastrado vai por drop.
+    Como a loja só cadastra os produtos que têm peça física, esse é o caso
+    normal, e não um erro: por isso a etiqueta é cinza (neutra), não vermelha.
+#}
+{% macro sem_cadastro() -%}
+<span class="etiqueta" title="O SKU não bate com nenhum produto cadastrado (RN07)">Drop (sem cadastro)</span>
+{%- endmacro %}
+
+{#
+    O código de uma venda é um só: o SKU do anúncio do ML (sku_venda).
+    Mostra o SKU e, se ele bateu com um produto cadastrado, o nome do produto.
+#}
+{% macro sku_da_venda(v) -%}
+{{ v.sku_venda }}{% if v.produto %} · {{ v.produto.nome }}{% else %} {{ sem_cadastro() }}{% endif %}
+{%- endmacro %}
+
 {# Mensagem para tabela ou lista sem nenhum registro #}
 {% macro vazio(texto="Nenhum registro encontrado.") -%}
 <p class="estado-vazio">{{ texto }}</p>

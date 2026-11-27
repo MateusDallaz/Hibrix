@@ -24,8 +24,8 @@
     {% if venda %}
     <dl class="dados-peca">
         <dt>Pedido</dt><dd>{{ venda.pedido_ml }}</dd>
-        <dt>Produto</dt>
-        <dd>{{ venda.produto.codigo_interno ~ " · " ~ venda.produto.nome if venda.produto else venda.sku_venda ~ " (SKU sem cadastro)" }}</dd>
+        <dt>SKU da venda</dt>
+        <dd>{{ m.sku_da_venda(venda) }}</dd>
         <dt>Quantidade</dt><dd>{{ venda.quantidade }}</dd>
         <dt>Envio</dt><dd>{{ m.etiqueta(venda.origem_envio) }}</dd>
         {% if ja_devolvidas %}<dt>Já devolvidas</dt><dd>{{ ja_devolvidas }} unidade(s)</dd>{% endif %}

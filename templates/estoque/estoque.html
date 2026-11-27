@@ -39,7 +39,7 @@
     </div>
     {% if resumo.fornecedores %}
     <div class="tabela-rolagem">
-        <table class="tabela">
+        <table class="tabela" data-ordenavel>
             <thead>
                 <tr><th>Fornecedor</th><th class="numero">Unidades</th><th class="numero">Valor</th>
                     <th class="numero">Avarias (un.)</th><th class="numero">Avarias (valor)</th></tr>
@@ -95,7 +95,7 @@
 
     {% if pecas %}
     <div class="tabela-rolagem">
-        <table class="tabela">
+        <table class="tabela" data-ordenavel>
             <thead>
                 <tr>
                     <th>Peça</th><th>Código interno</th><th>Código fabricante</th><th>Produto</th><th>Fornecedor</th>
@@ -145,7 +145,7 @@
     <h2>Vendas de balcão recentes</h2>
     {% if vendas_balcao %}
     <div class="tabela-rolagem">
-        <table class="tabela">
+        <table class="tabela" data-ordenavel>
             <thead>
                 <tr><th>Data</th><th>Peça</th><th>Produto</th><th>Registrada por</th><th>Status</th><th></th></tr>
             </thead>

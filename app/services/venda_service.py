@@ -100,13 +100,23 @@ def lista_de_envios(dia_coleta, com_previsao):
             ).order_by(*cruzamento_service.ORDEM_DE_PRIORIDADE).all()
             previsao = cruzamento_service.prever_vendas(sessao, futuras)
 
+        # Regra nova da RN35: vendas drop sem cadastro, ainda Pendentes, cujo SKU
+        # agora bate com um produto. A tela avisa para fazer a reserva de novo.
+        drops_com_cadastro_novo = sum(
+            1 for venda in da_coleta
+            if venda.origem_envio == "drop" and venda.status == "pendente"
+            and venda.produto_id is None
+            and cruzamento_service.encontrar_produto(sessao, venda.sku_venda) is not None
+        )
+
     blocos = {"interno": [], "drop": [], "a_definir": []}
     for venda in da_coleta:
         blocos[venda.origem_envio].append(venda)
 
     # Volumes: vendas do mesmo pacote (pack_id) vão na mesma caixa
     volumes = {venda.pack_id or venda.pedido_ml for venda in blocos["interno"]}
-    return {"blocos": blocos, "volumes_internos": len(volumes), "previsao": previsao}
+    return {"blocos": blocos, "volumes_internos": len(volumes), "previsao": previsao,
+            "drops_com_cadastro_novo": drops_com_cadastro_novo}
 
 
 # ===========================================================================

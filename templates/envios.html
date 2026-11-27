@@ -6,18 +6,25 @@
 {#
     Linha de uma venda nos blocos Interno, Drop e A definir.
     RN12: venda com data limite antes de hoje está atrasada e aparece em destaque.
+
+    Parâmetro `bloco`:
+    - "interno": é a lista de separação na prateleira. Mostra os dois códigos
+      do produto cadastrado, porque quem separa precisa achar a peça física.
+    - "drop" e "a_definir": mostra só o SKU da venda (o código que veio no
+      anúncio) e o nome do produto quando houver cadastro (RN07).
 #}
-{% macro linha(v) -%}
+{% macro linha(v, bloco) -%}
 {% set atrasada = v.data_limite_envio < hoje %}
 <tr class="{{ 'linha-atrasada' if atrasada }}">
     <td>{{ v.conta_ml.apelido if v.conta_ml else "—" }}</td>
     <td>{{ v.pedido_ml }}</td>
-    {% if v.produto %}
+    {% if bloco == "interno" %}
+    {# Venda interna sempre tem produto: só reserva peça de produto cadastrado (RN08) #}
     <td>{{ v.produto.codigo_interno }}</td>
     <td>{{ v.produto.codigo_fabricante }}</td>
     <td>{{ v.produto.nome }}</td>
     {% else %}
-    <td colspan="3">{{ v.sku_venda }} <span class="etiqueta etiqueta-cancelada">SKU sem cadastro</span></td>
+    <td>{{ m.sku_da_venda(v) }}</td>
     {% endif %}
     <td class="numero">{{ v.quantidade }}</td>
     <td>
@@ -29,16 +36,21 @@
 </tr>
 {%- endmacro %}
 
-{% macro tabela(vendas) -%}
+{% macro tabela(vendas, bloco) -%}
 <div class="tabela-rolagem">
-    <table class="tabela">
+    <table class="tabela" data-ordenavel>
         <thead>
             <tr>
-                <th>Conta</th><th>Pedido</th><th>Código interno</th><th>Código fabricante</th>
-                <th>Produto</th><th class="numero">Qtd</th><th>Data limite</th><th>Status</th><th>Ações</th>
+                <th>Conta</th><th>Pedido</th>
+                {% if bloco == "interno" %}
+                <th>Código interno</th><th>Código fabricante</th><th>Produto</th>
+                {% else %}
+                <th>SKU da venda</th>
+                {% endif %}
+                <th class="numero">Qtd</th><th>Data limite</th><th>Status</th><th>Ações</th>
             </tr>
         </thead>
-        <tbody>{% for v in vendas %}{{ linha(v) }}{% endfor %}</tbody>
+        <tbody>{% for v in vendas %}{{ linha(v, bloco) }}{% endfor %}</tbody>
     </table>
 </div>
 {%- endmacro %}
@@ -89,18 +101,32 @@
         <button type="submit" class="botao">Reservar para esta coleta</button>
     </form>
     {% endif %}
-    {{ tabela(blocos.a_definir) }}
+    {{ tabela(blocos.a_definir, "a_definir") }}
 </section>
 {% endif %}
 
 <section class="cartao">
     <h2>Interno: separar na loja ({{ blocos.interno | length }})</h2>
-    {% if blocos.interno %}{{ tabela(blocos.interno) }}{% else %}{{ m.vazio("Nenhum envio interno para esta coleta.") }}{% endif %}
+    {% if blocos.interno %}{{ tabela(blocos.interno, "interno") }}{% else %}{{ m.vazio("Nenhum envio interno para esta coleta.") }}{% endif %}
 </section>
 
 <section class="cartao">
     <h2>Dropshipping ({{ blocos.drop | length }})</h2>
-    {% if blocos.drop %}{{ tabela(blocos.drop) }}{% else %}{{ m.vazio("Nenhum envio por drop para esta coleta.") }}{% endif %}
+    {# RN35 (regra nova): drop sem cadastro ainda Pendente volta ao cruzamento #}
+    {% if drops_com_cadastro_novo %}
+    <p class="alerta alerta-aviso">
+        {{ drops_com_cadastro_novo }} venda(s) por drop sem cadastro agora têm produto cadastrado.
+        Reserve de novo para verificar se elas podem sair do estoque interno.
+    </p>
+    {% if tem_permissao(usuario, "sincronizar_vendas") %}
+    <form method="post" action="/envios/reservar" class="acoes"
+          data-confirmar="Cruzar de novo as vendas drop sem cadastro com o estoque?">
+        <input type="hidden" name="data" value="{{ dia.isoformat() }}">
+        <button type="submit" class="botao">Reservar de novo</button>
+    </form>
+    {% endif %}
+    {% endif %}
+    {% if blocos.drop %}{{ tabela(blocos.drop, "drop") }}{% else %}{{ m.vazio("Nenhum envio por drop para esta coleta.") }}{% endif %}
 </section>
 
 {# RN34/RN38: previsão só para quem tem "ver previsões"; não reserva nada #}
@@ -113,16 +139,16 @@
     </p>
     {% if previsao %}
     <div class="tabela-rolagem">
-        <table class="tabela">
+        <table class="tabela" data-ordenavel>
             <thead>
-                <tr><th>Data limite</th><th>Pedido</th><th>Produto / SKU</th><th class="numero">Qtd</th><th>Previsão</th><th>Motivo</th></tr>
+                <tr><th>Data limite</th><th>Pedido</th><th>SKU da venda</th><th class="numero">Qtd</th><th>Previsão</th><th>Motivo</th></tr>
             </thead>
             <tbody>
                 {% for v, origem, motivo in previsao %}
                 <tr>
                     <td>{{ v.data_limite_envio.strftime("%d/%m/%Y") }}</td>
                     <td>{{ v.pedido_ml }}</td>
-                    <td>{{ v.produto.codigo_interno ~ " · " ~ v.produto.nome if v.produto else v.sku_venda }}</td>
+                    <td>{{ m.sku_da_venda(v) }}</td>
                     <td class="numero">{{ v.quantidade }}</td>
                     <td>{{ m.etiqueta(origem) }}</td>
                     <td>{{ motivo or "—" }}</td>
