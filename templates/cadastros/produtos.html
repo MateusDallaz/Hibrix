@@ -73,6 +73,41 @@
     {% endif %}
 </section>
 
+<!-- RF04: entrada manual de peças (carga inicial do estoque e compras) -->
+<section class="cartao" id="entrada">
+    <h2>Dar entrada de peças</h2>
+    {% if produtos_ativos %}
+    <form method="post" action="/cadastros/produtos/entrada" class="formulario">
+        <div class="formulario-grade">
+            {% set opcoes_produto = [] %}
+            {% for p in produtos_ativos %}
+                {% set _ = opcoes_produto.append((p.id, p.codigo_interno ~ " · " ~ p.nome)) %}
+            {% endfor %}
+            {{ m.selecao("produto_id", "Produto", opcoes_produto, selecionado=form_entrada.produto_id,
+                         erro=erros_entrada.produto_id, obrigatorio=True) }}
+            {{ m.campo("quantidade", "Quantidade de peças", tipo="number", valor=form_entrada.quantidade,
+                       erro=erros_entrada.quantidade, obrigatorio=True,
+                       ajuda="Cada peça vira uma unidade com histórico próprio",
+                       atributos={"min": 1, "max": 100, "step": 1}) }}
+            {# RN27: sem "ver custos" o campo não aparece e vale o custo padrão #}
+            {% if mostra_custo %}
+            {{ m.campo("custo", "Custo de cada peça (R$)", tipo="number", valor=form_entrada.custo,
+                       erro=erros_entrada.custo,
+                       ajuda="Em branco = custo padrão do produto (RN05)",
+                       atributos={"min": "0.01", "step": "0.01"}) }}
+            {% endif %}
+        </div>
+        <div class="acoes">
+            <button type="submit" class="botao">Dar entrada</button>
+        </div>
+    </form>
+    <p class="ajuda">As peças entram como Disponíveis e passam a contar no valor do estoque.
+        Use também quando chegarem peças novas de um fornecedor.</p>
+    {% else %}
+        {{ m.vazio("Cadastre um produto ativo antes de dar entrada de peças.") }}
+    {% endif %}
+</section>
+
 <section class="cartao">
     <h2>Produtos</h2>
 
@@ -130,6 +165,7 @@
                         <div class="acoes-linha">
                             <a href="/cadastros/produtos?editar={{ p.id }}" class="botao botao-secundario botao-pequeno">Editar</a>
                             {% if p.ativo %}
+                            <a href="/cadastros/produtos?entrada={{ p.id }}#entrada" class="botao botao-secundario botao-pequeno">Entrada</a>
                             <form method="post" action="/cadastros/produtos/{{ p.id }}/inativar"
                                   data-confirmar="Inativar o produto {{ p.codigo_interno }}?">
                                 <button type="submit" class="botao botao-secundario botao-pequeno">Inativar</button>

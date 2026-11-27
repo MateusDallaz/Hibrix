@@ -1,6 +1,6 @@
 """
-Estoque interno: valor (RF14), lista de peças (T04), histórico (RF13, T05)
-e mudança de condição (RF12).
+Estoque interno: valor (RF14), lista de peças (T04), histórico (RF13, T05),
+mudança de condição (RF12) e entrada manual de peças (RF04, na T06).
 
 - RN20: o valor soma o custo das unidades Disponíveis e Reservadas, por
   fornecedor e no total. Avariadas e Bloqueadas aparecem à parte, fora do
@@ -15,11 +15,12 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import joinedload
 
 from app.database import transacao
+from app.datas import agora
 from app.models import Alocacao, Devolucao, Fornecedor, Peca, Produto, Venda
 from app.services.erros import ErroNegocio, RegistroNaoEncontrado
 from app.services.log_service import registrar_log
 from app.validations.cadastros import normalizar_codigo
-from app.validations.estoque import TAMANHO_MAX_DESCRICAO, validar_texto
+from app.validations.estoque import TAMANHO_MAX_DESCRICAO, validar_entrada, validar_texto
 
 EM_ESTOQUE = ("disponivel", "reservada", "avariada", "bloqueada")  # peça fisicamente na loja
 CONTAM_NO_VALOR = ("disponivel", "reservada")  # RN20
@@ -176,3 +177,38 @@ def alterar_condicao(peca_id, novo_status, texto, ator, ip):
                       usuario_id=ator.id, entidade="pecas", entidade_id=peca.id,
                       detalhes=f"{anterior} → {novo_status}: {texto}", ip=ip)
         return peca
+
+
+# ===========================================================================
+# ENTRADA MANUAL DE PEÇAS (RF04, RN05)
+# ===========================================================================
+def dar_entrada(formulario, pode_informar_custo, ator, ip):
+    """
+    Cria as unidades físicas de um produto, todas Disponíveis.
+    Usada na carga inicial do estoque e quando chegam peças novas.
+    Devolve (produto, lista de ids das peças criadas).
+    """
+    dados, erros = validar_entrada(formulario, pode_informar_custo)
+    if erros:
+        raise ErroNegocio("Confira os campos destacados.", erros)
+
+    with transacao() as sessao:
+        produto = sessao.get(Produto, dados["produto_id"])
+        if produto is None or not produto.ativo:
+            raise ErroNegocio("Confira os campos destacados.",
+                              {"produto_id": "Produto não encontrado ou inativo."})
+
+        custo = dados["custo"] or produto.custo_padrao  # RN05: o padrão é a sugestão
+        momento = agora()  # todas as peças da entrada com a mesma hora
+        pecas = [Peca(produto_id=produto.id, custo=custo, status="disponivel", data_entrada=momento)
+                 for _ in range(dados["quantidade"])]
+        sessao.add_all(pecas)
+        sessao.flush()  # gera os ids das peças
+
+        ids = [peca.id for peca in pecas]
+        registrar_log(sessao, "auditoria", "pecas_entrada", usuario_id=ator.id,
+                      entidade="produtos", entidade_id=produto.id,
+                      detalhes=f"{len(ids)} peça(s) de {produto.codigo_interno} a R$ {custo}; "
+                               f"ids {ids[0]}" + (f" a {ids[-1]}" if len(ids) > 1 else ""),
+                      ip=ip)
+        return produto, ids

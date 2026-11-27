@@ -17,7 +17,7 @@ from app.dependencias import exigir_permissao, ip_do_cliente, tem_permissao, usu
 from app.jinja import templates
 from app.mensagens import adicionar_mensagem
 from app.models import MODELOS_PRODUTO, Usuario
-from app.services import fornecedor_service, produto_service
+from app.services import estoque_service, fornecedor_service, produto_service
 from app.services.erros import ErroNegocio, RegistroNaoEncontrado
 from app.validations.cadastros import converter_id, sugere_sob_encomenda
 
@@ -139,8 +139,12 @@ def filtros_da_url(request):
     }
 
 
-def pagina_produtos(request, usuario, form=None, erros=None, erro_geral=None, status_code=200):
+def pagina_produtos(request, usuario, form=None, erros=None, erro_geral=None, status_code=200,
+                    form_entrada=None, erros_entrada=None):
     filtros = filtros_da_url(request)
+    # Botão "Entrada" da lista: /cadastros/produtos?entrada=ID já escolhe o produto
+    if form_entrada is None:
+        form_entrada = {"produto_id": converter_id(request.query_params.get("entrada")), "quantidade": "1"}
     return templates.TemplateResponse(
         request, "cadastros/produtos.html",
         {
@@ -154,6 +158,10 @@ def pagina_produtos(request, usuario, form=None, erros=None, erro_geral=None, st
             "form": form or {},
             "erros": erros or {},
             "erro_geral": erro_geral,
+            # Entrada de peças (RF04): só produtos ativos podem receber peças
+            "produtos_ativos": produto_service.listar_produtos(situacao="ativos"),
+            "form_entrada": form_entrada,
+            "erros_entrada": erros_entrada or {},
         },
         status_code=status_code,
     )
@@ -236,3 +244,23 @@ def excluir_produto(produto_id: int, request: Request, usuario: Usuario = Depend
     else:
         adicionar_mensagem(request, f"Produto {codigo} excluído.")
     return voltar("/cadastros/produtos")
+
+
+# ===========================================================================
+# ENTRADA MANUAL DE PEÇAS (RF04: carga inicial do estoque e compras)
+# ===========================================================================
+@router.post("/produtos/entrada")
+async def entrada_de_pecas(request: Request, usuario: Usuario = Depends(ver_produtos)):
+    form = dict(await request.form())
+    try:
+        # RN27: só quem vê custos pode informar o custo; os outros usam o custo padrão
+        produto, ids = estoque_service.dar_entrada(
+            form, tem_permissao(usuario, "ver_custos"), usuario, ip_do_cliente(request))
+    except ErroNegocio as erro:
+        return pagina_produtos(request, usuario, erro_geral=erro.mensagem, status_code=400,
+                               form_entrada=form, erros_entrada=erro.erros)
+
+    faixa = f"{ids[0]}" if len(ids) == 1 else f"{ids[0]} a {ids[-1]}"
+    adicionar_mensagem(request, f"Entrada registrada: {len(ids)} peça(s) de {produto.codigo_interno} "
+                                f"· {produto.nome} (peças {faixa}), todas Disponíveis.")
+    return voltar(f"/cadastros/produtos?entrada={produto.id}#entrada")
