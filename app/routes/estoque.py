@@ -6,8 +6,8 @@ Rotas da T04 Estoque e da T05 Detalhe da peça (RF05, RF12, RF13, RF14).
 - POST /estoque/devolucao            → registra a devolução
 - GET  /estoque/pecas/{id}           → T05: dados e linha do tempo da peça
 - POST /estoque/pecas/{id}/condicao  → muda a condição / libera peça bloqueada
-
-A venda de balcão (RF16), que também fica na T04, entra na próxima etapa.
+- POST /estoque/pecas/{id}/balcao    → venda de balcão da peça (RF16)
+- POST /estoque/balcao/{id}/cancelar → cancela a venda de balcão (RN28)
 """
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
@@ -16,7 +16,7 @@ from app.dependencias import exigir_permissao, ip_do_cliente, tem_permissao
 from app.jinja import templates
 from app.mensagens import adicionar_mensagem
 from app.models import STATUS_PECA, Usuario
-from app.services import devolucao_service, estoque_service, fornecedor_service
+from app.services import balcao_service, devolucao_service, estoque_service, fornecedor_service
 from app.services.erros import ErroNegocio, RegistroNaoEncontrado
 from app.validations.cadastros import converter_id
 
@@ -25,6 +25,8 @@ router = APIRouter(prefix="/estoque")
 pode_ver = exigir_permissao("ver_estoque")
 pode_devolver = exigir_permissao("registrar_devolucao")
 pode_mudar_condicao = exigir_permissao("alterar_condicao_peca")
+pode_vender_balcao = exigir_permissao("registrar_venda_balcao")
+pode_cancelar_balcao = exigir_permissao("cancelar_venda_balcao")
 
 
 @router.get("")
@@ -53,6 +55,10 @@ def estoque(request: Request, usuario: Usuario = Depends(pode_ver)):
             "fornecedores": fornecedor_service.listar_fornecedores(),
             "lista_status": STATUS_PECA,
             "filtros": filtros,
+            # Bloco "Vendas de balcão recentes": para quem vende ou cancela
+            "vendas_balcao": (balcao_service.vendas_recentes()
+                              if tem_permissao(usuario, "registrar_venda_balcao")
+                              or tem_permissao(usuario, "cancelar_venda_balcao") else []),
         },
     )
 
@@ -155,3 +161,39 @@ async def mudar_condicao(peca_id: int, request: Request, usuario: Usuario = Depe
     else:
         adicionar_mensagem(request, f"Peça {peca.id} atualizada.")
     return RedirectResponse(f"/estoque/pecas/{peca_id}", status_code=303)
+
+
+# ===========================================================================
+# VENDA DE BALCÃO (RF16, RN25 a RN28, RN37)
+# ===========================================================================
+@router.post("/pecas/{peca_id}/balcao")
+def vender_no_balcao(peca_id: int, request: Request, usuario: Usuario = Depends(pode_vender_balcao)):
+    try:
+        venda, peca, viraram_drop = balcao_service.vender_no_balcao(peca_id, usuario, ip_do_cliente(request))
+    except RegistroNaoEncontrado as erro:
+        raise HTTPException(status_code=404, detail=erro.mensagem)
+    except ErroNegocio as erro:
+        adicionar_mensagem(request, erro.mensagem, "erro")
+    else:
+        adicionar_mensagem(request, f"Venda de balcão registrada: peça {peca.id} "
+                                    f"({peca.produto.codigo_interno} · {peca.produto.nome}).")
+        # RN37: o aviso só aparece para quem pode ver previsões (RN38)
+        if viraram_drop and tem_permissao(usuario, "ver_previsoes"):
+            pedidos = ", ".join(str(p) for p in viraram_drop)
+            adicionar_mensagem(request, f"Atenção: a previsão do(s) pedido(s) {pedidos} passou para drop, "
+                                        "porque a peça prevista foi vendida no balcão (RN37).", "aviso")
+    return RedirectResponse("/estoque#balcao", status_code=303)
+
+
+@router.post("/balcao/{venda_id}/cancelar")
+def cancelar_balcao(venda_id: int, request: Request, usuario: Usuario = Depends(pode_cancelar_balcao)):
+    try:
+        _, pecas = balcao_service.cancelar_venda_balcao(venda_id, usuario, ip_do_cliente(request))
+    except RegistroNaoEncontrado as erro:
+        raise HTTPException(status_code=404, detail=erro.mensagem)
+    except ErroNegocio as erro:
+        adicionar_mensagem(request, erro.mensagem, "erro")
+    else:
+        adicionar_mensagem(request, f"Venda de balcão cancelada. Peça(s) {', '.join(pecas)} "
+                                    "de volta para Disponível.")
+    return RedirectResponse("/estoque#balcao", status_code=303)

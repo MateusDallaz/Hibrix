@@ -2,6 +2,7 @@
 {% import "partes/macros.html" as m %}
 {% import "estoque/_status_peca.html" as sp %}
 {% set mostra_custo = resumo is not none %}
+{% set pode_vender = tem_permissao(usuario, "registrar_venda_balcao") %}
 
 {% block conteudo %}
 <div class="cabecalho-pagina">
@@ -116,7 +117,18 @@
                     {% if ve_detalhes %}<td class="numero">{{ p.qtd_retornos }}</td>{% endif %}
                     {% if mostra_custo %}<td class="numero">{{ p.custo | moeda }}</td>{% endif %}
                     <td>{{ p.data_entrada.strftime("%d/%m/%Y") if p.data_entrada else "—" }}</td>
-                    <td><a href="/estoque/pecas/{{ p.id }}" class="botao botao-secundario botao-pequeno">Detalhe</a></td>
+                    <td>
+                        <div class="acoes-linha">
+                            <a href="/estoque/pecas/{{ p.id }}" class="botao botao-secundario botao-pequeno">Detalhe</a>
+                            {# RF16/RN25: só peça Disponível pode ir para o balcão (o backend confere de novo) #}
+                            {% if pode_vender and p.status == "disponivel" %}
+                            <form method="post" action="/estoque/pecas/{{ p.id }}/balcao"
+                                  data-confirmar="Vender no balcão a peça {{ p.id }} ({{ p.produto.codigo_interno }} · {{ p.produto.nome }})?">
+                                <button type="submit" class="botao botao-pequeno">Vender no balcão</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>
@@ -127,4 +139,43 @@
         {{ m.vazio("Nenhuma peça encontrada.") }}
     {% endif %}
 </section>
+{# RF16/RN28: últimas vendas de balcão, com o cancelamento para quem tem a permissão #}
+{% if vendas_balcao or pode_vender %}
+<section class="cartao" id="balcao">
+    <h2>Vendas de balcão recentes</h2>
+    {% if vendas_balcao %}
+    <div class="tabela-rolagem">
+        <table class="tabela">
+            <thead>
+                <tr><th>Data</th><th>Peça</th><th>Produto</th><th>Registrada por</th><th>Status</th><th></th></tr>
+            </thead>
+            <tbody>
+                {% for v, nome_usuario in vendas_balcao %}
+                <tr class="{{ 'linha-inativa' if v.status == 'cancelada' }}">
+                    <td>{{ v.data_venda.strftime("%d/%m/%Y %H:%M") }}</td>
+                    {# A venda cancelada não tem mais peça ligada (ela voltou ao estoque) #}
+                    <td>{% for a in v.alocacoes %}<a href="/estoque/pecas/{{ a.peca_id }}">{{ a.peca_id }}</a>{% else %}—{% endfor %}</td>
+                    <td>{{ v.produto.codigo_interno }} · {{ v.produto.nome }}</td>
+                    <td>{{ nome_usuario or "—" }}</td>
+                    <td>{{ m.etiqueta(v.status) }}</td>
+                    <td>
+                        {% if v.status == "concluida" and tem_permissao(usuario, "cancelar_venda_balcao") %}
+                        <form method="post" action="/estoque/balcao/{{ v.id }}/cancelar"
+                              data-confirmar="Cancelar esta venda de balcão? A peça volta para Disponível.">
+                            <button type="submit" class="botao botao-perigo botao-pequeno">Cancelar</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="ajuda">As 20 vendas de balcão mais recentes. Registre as retiradas do dia antes da conferência
+        das 16:30, para o sistema não reservar para o ML uma peça que já saiu da loja.</p>
+    {% else %}
+        {{ m.vazio("Nenhuma venda de balcão registrada.") }}
+    {% endif %}
+</section>
+{% endif %}
 {% endblock %}
