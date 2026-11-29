@@ -185,8 +185,12 @@ def alterar_condicao(peca_id, novo_status, texto, ator, ip):
 def dar_entrada(formulario, pode_informar_custo, ator, ip):
     """
     Cria as unidades físicas de um produto, todas Disponíveis.
-    Usada na carga inicial do estoque e quando chegam peças novas.
     Devolve (produto, lista de ids das peças criadas).
+
+    RN18: o estoque físico da loja é formado por peças que já voltaram de
+    uma venda. Por isso toda peça da entrada manual nasce com 1 retorno: se
+    ela for vendida e voltar de novo, chega a 2, fica Bloqueada e gera o
+    alerta (devolucao_service.registrar_devolucao).
     """
     dados, erros = validar_entrada(formulario, pode_informar_custo)
     if erros:
@@ -200,7 +204,8 @@ def dar_entrada(formulario, pode_informar_custo, ator, ip):
 
         custo = dados["custo"] or produto.custo_padrao  # RN05: o padrão é a sugestão
         momento = agora()  # todas as peças da entrada com a mesma hora
-        pecas = [Peca(produto_id=produto.id, custo=custo, status="disponivel", data_entrada=momento)
+        pecas = [Peca(produto_id=produto.id, custo=custo, status="disponivel", data_entrada=momento,
+                      qtd_retornos=1)  # RN18: já voltou de uma venda (ver acima)
                  for _ in range(dados["quantidade"])]
         sessao.add_all(pecas)
         sessao.flush()  # gera os ids das peças
@@ -208,7 +213,8 @@ def dar_entrada(formulario, pode_informar_custo, ator, ip):
         ids = [peca.id for peca in pecas]
         registrar_log(sessao, "auditoria", "pecas_entrada", usuario_id=ator.id,
                       entidade="produtos", entidade_id=produto.id,
-                      detalhes=f"{len(ids)} peça(s) de {produto.codigo_interno} a R$ {custo}; "
-                               f"ids {ids[0]}" + (f" a {ids[-1]}" if len(ids) > 1 else ""),
+                      detalhes=f"{len(ids)} peça(s) de {produto.codigo_interno} a R$ {custo}, "
+                               f"com 1 retorno (RN18); ids {ids[0]}"
+                               + (f" a {ids[-1]}" if len(ids) > 1 else ""),
                       ip=ip)
         return produto, ids
