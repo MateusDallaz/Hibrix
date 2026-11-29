@@ -10,14 +10,31 @@
    ========================================================================== */
 
 /* 1. VARIÁVEIS ------------------------------------------------------------ */
+/*
+   Paleta do Hibrix: preto, cinza e amarelo (estilo Mercado Livre).
+   Contraste conferido (WCAG AA pede 4,5:1 para texto):
+     texto #121212 sobre branco ........ 18,7:1   sobre o fundo #F4F4F4 ... 17,0:1
+     texto suave #5F5F5F sobre branco .. 6,4:1    sobre o fundo #F4F4F4 ... 5,8:1
+     preto sobre o amarelo #FFE600 ..... 14,8:1   (botão principal e menu ativo)
+     preto sobre o amarelo #F2D600 ..... 12,8:1   (botão principal com o mouse em cima)
+     branco sobre o topo #121212 ....... 18,7:1   cinza claro #BDBDBD no topo ... 10,0:1
+   O amarelo NUNCA é cor de texto sobre fundo claro (contraste 1,3:1).
+*/
 :root {
-    --cor-fundo: #f4f5f7;
-    --cor-superficie: #ffffff;
-    --cor-texto: #1f2933;
-    --cor-texto-suave: #5f6b7a;
-    --cor-primaria: #1b6b5f;
-    --cor-primaria-escura: #14514a;
-    --cor-borda: #d9dde3;
+    --amarelo-marca: #FFE600;        /* destaque: botão principal, menu ativo, foco */
+    --amarelo-marca-escuro: #F2D600; /* botão principal com o mouse em cima */
+    --preto: #121212;
+    --grafite: #2B2B2B;
+    --cinza: #8A8A8A;                /* só em desenhos (logo), nunca em texto sobre branco */
+    --cinza-claro: #BDBDBD;          /* texto secundário sobre o topo preto */
+
+    --cor-fundo: #F4F4F4;
+    --cor-superficie: #FFFFFF;
+    --cor-texto: #121212;
+    --cor-texto-suave: #5F5F5F;
+    --cor-borda: #DDDDDD;
+    --cor-link: var(--grafite);
+    --cor-topo: var(--preto);
 
     /* Cores de significado: fundo claro + texto escuro (bom contraste) */
     --verde-fundo: #e6f4ea;    --verde-texto: #1e6b34;
@@ -47,10 +64,17 @@ body {
 
 h1 { font-size: 1.5rem; margin: 0 0 16px; }
 h2 { font-size: 1.15rem; margin: 24px 0 12px; }
-a { color: var(--cor-primaria); }
+a { color: var(--cor-link); }
+a:hover { color: var(--preto); }
 
-/* Contorno visível ao navegar pelo teclado (acessibilidade) */
-:focus-visible { outline: 3px solid #7cc4b8; outline-offset: 2px; }
+/* Contorno visível ao navegar pelo teclado (acessibilidade).
+   Dois anéis: amarelo por dentro e preto por fora. Assim o foco aparece
+   tanto no fundo branco (anel preto) quanto no topo preto (anel amarelo).
+   O outline transparente mantém o contorno no modo de alto contraste do Windows. */
+:focus-visible {
+    outline: 2px solid transparent;
+    box-shadow: 0 0 0 2px var(--amarelo-marca), 0 0 0 4px var(--preto);
+}
 
 /* 3. LAYOUT --------------------------------------------------------------- */
 .pular-menu {
@@ -64,11 +88,30 @@ a { color: var(--cor-primaria); }
     align-items: center;
     gap: 12px;
     padding: 12px 24px;
-    background: var(--cor-primaria);
+    background: var(--cor-topo);
     color: #fff;
 }
-.marca { color: #fff; font-size: 1.4rem; font-weight: 700; text-decoration: none; }
-.subtitulo { opacity: 0.8; font-size: 0.9rem; }
+/* O link da marca só envolve a logo (partes/logo.html); o tamanho vem da .logo */
+.marca { display: inline-flex; text-decoration: none; line-height: 1; }
+.subtitulo { color: var(--cinza-claro); font-size: 0.9rem; }
+
+/* Logo (templates/partes/logo.html): "hibri" em Montserrat ExtraBold + o X em SVG.
+   A Montserrat é usada SÓ aqui; o resto do sistema segue com a fonte do sistema.
+   O X mede em "em", então acompanha o tamanho da fonte. */
+.logo {
+    font-family: "Montserrat", sans-serif;
+    font-weight: 800;
+    font-size: 1.6rem;
+    letter-spacing: -0.02em;
+    display: inline-flex;
+    align-items: baseline;
+    text-decoration: none;
+    line-height: 1;
+}
+.logo-x { width: 0.82em; height: 0.77em; margin-left: 0.03em; }
+/* Logo grande acima do formulário (login e cadastro público) */
+.logo-destaque { display: flex; justify-content: center; margin-bottom: 20px; }
+.logo-destaque .logo { font-size: 2.6rem; }
 
 .sair { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .usuario-nome { font-size: 0.9rem; }
@@ -101,9 +144,11 @@ a { color: var(--cor-primaria); }
     border-left: 3px solid transparent;
 }
 .menu a:hover { background: var(--cor-fundo); }
+/* Item da tela atual: fundo amarelo, texto preto e barra preta à esquerda */
 .menu a.ativo {
-    border-left-color: var(--cor-primaria);
-    background: var(--verde-fundo);
+    border-left-color: var(--preto);
+    background: var(--amarelo-marca);
+    color: var(--preto);
     font-weight: 600;
 }
 
@@ -151,23 +196,27 @@ a { color: var(--cor-primaria); }
 .indicador-valor { font-size: 1.5rem; font-weight: 700; margin-top: 4px; }
 
 /* Botões */
+/* Botão principal: amarelo com texto PRETO (branco sobre amarelo não se lê) */
 .botao {
     display: inline-block;
     padding: 10px 18px;
-    background: var(--cor-primaria);
-    color: #fff;
-    border: 1px solid var(--cor-primaria);
+    background: var(--amarelo-marca);
+    color: var(--preto);
+    border: 1px solid var(--amarelo-marca);
     border-radius: var(--raio);
     font-size: 1rem;
+    font-weight: 600;
     text-decoration: none;
     cursor: pointer;
 }
-.botao:hover { background: var(--cor-primaria-escura); }
+.botao:hover { background: var(--amarelo-marca-escuro); border-color: var(--amarelo-marca-escuro); color: var(--preto); }
 .botao:disabled { opacity: 0.6; cursor: wait; }
-.botao-secundario { background: #fff; color: var(--cor-primaria); }
-.botao-secundario:hover { background: var(--cor-fundo); }
-.botao-perigo { background: var(--vermelho-texto); border-color: var(--vermelho-texto); }
-.botao-perigo:hover { background: #6d150e; }
+/* Secundário: contorno grafite e texto preto */
+.botao-secundario { background: #fff; color: var(--preto); border-color: var(--grafite); }
+.botao-secundario:hover { background: var(--cor-fundo); border-color: var(--grafite); }
+/* Perigo (Excluir, Recusar): continua vermelho, com texto branco (9,3:1) */
+.botao-perigo { background: var(--vermelho-texto); border-color: var(--vermelho-texto); color: #fff; }
+.botao-perigo:hover { background: #6d150e; border-color: #6d150e; color: #fff; }
 .botao-pequeno { padding: 4px 10px; font-size: 0.85rem; }
 
 .botao-link { /* botão "Sair" do topo */
@@ -224,7 +273,7 @@ a { color: var(--cor-primaria); }
     vertical-align: middle;
 }
 .tabela th { font-size: 0.85rem; color: var(--cor-texto-suave); background: var(--cor-fundo); }
-.tabela tbody tr:hover { background: #fafbfc; }
+.tabela tbody tr:hover { background: #FAFAFA; }
 .tabela .numero { text-align: right; font-variant-numeric: tabular-nums; }
 
 .estado-vazio { padding: 24px; text-align: center; color: var(--cor-texto-suave); }
@@ -288,7 +337,8 @@ a { color: var(--cor-primaria); }
     color: var(--cor-texto-suave);
     border-bottom: 3px solid transparent;
 }
-.abas a.ativo { color: var(--cor-texto); border-bottom-color: var(--cor-primaria); font-weight: 600; }
+/* Barra preta na aba atual: uma barra amarela no fundo branco quase não aparece (1,3:1) */
+.abas a.ativo { color: var(--cor-texto); border-bottom-color: var(--preto); font-weight: 600; }
 
 /* Caixa de marcar (checkbox) com o texto ao lado */
 .campo-marcar { flex-direction: row; align-items: center; gap: 8px; }
@@ -320,7 +370,7 @@ a { color: var(--cor-primaria); }
     width: 13px;
     height: 13px;
     border-radius: 50%;
-    background: var(--cor-primaria);
+    background: var(--grafite);
 }
 .linha-do-tempo li.evento-devolucao::before { background: var(--laranja-texto); }
 .linha-do-tempo .quando { font-size: 0.85rem; color: var(--cor-texto-suave); }

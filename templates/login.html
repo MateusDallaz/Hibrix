@@ -1,8 +1,10 @@
 {% extends "base.html" %}
 {% import "partes/macros.html" as m %}
+{% import "partes/logo.html" as logo %}
 
 {% block conteudo %}
 <section class="cartao cartao-estreito">
+    <div class="logo-destaque">{{ logo.logo(fundo="claro") }}</div>
     <h1>Entrar</h1>
 
     {% if erro %}

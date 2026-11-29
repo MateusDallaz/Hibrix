@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% import "partes/macros.html" as m %}
+{% import "partes/logo.html" as logo %}
 
 {% block conteudo %}
 <!-- Autocadastro: o usuário nasce sem perfil e só entra depois de aprovado -->
 <section class="cartao cartao-estreito">
+    <div class="logo-destaque">{{ logo.logo(fundo="claro") }}</div>
     <h1>Solicitar cadastro</h1>
 
     {% if erro_geral %}

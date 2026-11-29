@@ -1,9 +1,17 @@
+{% import "partes/logo.html" as logo %}
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ titulo }} · Hibrix</title>
+    <!-- Ícone da aba do navegador -->
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', path='img/favicon.svg') }}">
+    <!-- Fonte da logo: só a Montserrat ExtraBold (800) e só as letras de "hibri"
+         (parâmetro text=), para baixar o mínimo. Sem internet, a logo usa a fonte do sistema. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@800&text=hibri&display=swap">
     <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
 </head>
 <body>
@@ -17,7 +25,8 @@
                 aria-controls="menu" aria-expanded="false">☰ Menu</button>
         {% endif %}
 
-        <a class="marca" href="/">Hibrix</a>
+        <!-- Logo para fundo escuro (o topo é preto) -->
+        <a class="marca" href="/">{{ logo.logo() }}</a>
         <span class="subtitulo">Estoque híbrido</span>
 
         {% if usuario %}

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Ícone da aba do navegador: o X do Hibrix sobre um quadrado amarelo -->
+  <rect width="64" height="64" rx="14" fill="#FFE600"/>
+  <g transform="translate(9 9) scale(0.72)">
+    <path d="M8 54 L50 12" stroke="#121212" stroke-width="10" stroke-linecap="round"/>
+    <path d="M30 10 H52 V32" fill="none" stroke="#121212" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M8 8 L50 50" stroke="#121212" stroke-opacity="0.5" stroke-width="10" stroke-linecap="round"/>
+    <path d="M52 28 V52 H30" fill="none" stroke="#121212" stroke-opacity="0.5" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 60" role="img" aria-label="Hibrix">
+  <!-- Símbolo do Hibrix: duas setas que se cruzam (vendas x estoque).
+       Amarela = sai do estoque interno; cinza = vai por dropshipping.
+       Versão para fundo ESCURO. -->
+  <path d="M8 54 L50 12" stroke="#FFE600" stroke-width="9" stroke-linecap="round"/>
+  <path d="M30 10 H52 V32" fill="none" stroke="#FFE600" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M8 8 L50 50" stroke="#8A8A8A" stroke-width="9" stroke-linecap="round"/>
+  <path d="M52 28 V52 H30" fill="none" stroke="#8A8A8A" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
