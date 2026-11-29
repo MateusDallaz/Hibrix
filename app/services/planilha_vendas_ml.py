@@ -10,7 +10,10 @@ Como é o relatório do ML (seção 11 do planejamento):
   gerado: "Status das suas vendas em 27 de novembro de 2026, às 09:34 hs.";
 - linha 6: nomes das colunas; dados a partir da linha 7;
 - não existe coluna de data limite: ela é deduzida do texto do Estado e da
-  Descrição do status (função interpretar_situacao).
+  Descrição do status (função interpretar_situacao). O texto muda conforme a
+  forma de envio da conta: "coleta do dia..." (coleta do ML) ou "Para enviar
+  no dia..." (Correios). Vendas de qualquer data são importadas; a reserva
+  das peças continua só para o próximo dia de coleta (RN34).
 
 Por que as colunas são achadas PELO NOME e não pela posição?
 O ML monta o relatório com colunas diferentes dependendo da conta. Na
@@ -60,8 +63,10 @@ MESES = {
 
 # "26 de novembro de 2026 17:58 hs." (coluna B) ou "... em 27 de novembro de 2026, às 09:34 hs." (linha 4)
 RE_DATA_HORA = re.compile(r"(\d{1,2}) de ([a-zç]+) de (\d{4}),?(?: às)? (\d{1,2}):(\d{2})")
-# "Para entregar na coleta do dia 17 de novembro" (sem o ano)
-RE_COLETA_DO_DIA = re.compile(r"coleta do dia (\d{1,2}) de ([a-zç]+)")
+# Data de envio no texto do Estado (sem o ano). Depende de como a conta envia:
+#   coleta do ML ......... "Para entregar na coleta do dia 17 de novembro"
+#   Correios (Conta 01) .. "Para enviar no dia 9 de dezembro"
+RE_COLETA_DO_DIA = re.compile(r"(?:coleta do dia|enviar no dia) (\d{1,2}) de ([a-zç]+)")
 
 TAMANHO_MAXIMO = 5 * 1024 * 1024  # 5 MB: um relatório de 90 vendas tem poucos KB
 
@@ -222,10 +227,11 @@ def interpretar_situacao(estado, descricao, forma_entrega, data_relatorio):
         if data_limite:
             return "importar", data_limite
 
-    if "coleta de amanhã" in tudo or "coleta de amanha" in tudo:
+    # "coleta de amanhã" (coleta do ML) ou "Para enviar amanhã" (Correios)
+    if any(t in tudo for t in ("coleta de amanhã", "coleta de amanha", "enviar amanhã", "enviar amanha")):
         return "importar", data_relatorio + timedelta(days=1)
 
-    if "coleta de hoje" in tudo:
+    if "coleta de hoje" in tudo or "enviar hoje" in tudo:
         return "importar", data_relatorio
 
     # "O pacote não estava pronto quando a coleta passou... entregue na próxima coleta"
