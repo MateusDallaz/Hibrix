@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% import "partes/macros.html" as m %}
+
+{% block conteudo %}
+<!-- Autocadastro: o usuário nasce sem perfil e só entra depois de aprovado -->
+<section class="cartao cartao-estreito">
+    <h1>Solicitar cadastro</h1>
+
+    {% if erro_geral %}
+    <p class="alerta alerta-erro">{{ erro_geral }}</p>
+    {% endif %}
+
+    <!-- "required" e "minlength" só dão retorno rápido; quem valida de verdade é o backend -->
+    <form method="post" action="/cadastro" class="formulario">
+        {{ m.campo("nome", "Nome", valor=form.nome, erro=erros.nome, obrigatorio=True,
+                   atributos={"maxlength": 100, "autocomplete": "name", "autofocus": True}) }}
+        {{ m.campo("email", "E-mail", tipo="email", valor=form.email, erro=erros.email,
+                   obrigatorio=True, atributos={"maxlength": 120, "autocomplete": "email"}) }}
+        {# A senha nunca é preenchida de volta na página #}
+        {{ m.campo("senha", "Senha", tipo="password", erro=erros.senha, obrigatorio=True,
+                   ajuda="Mínimo 5 caracteres e 1 caractere especial (RN48)",
+                   atributos={"autocomplete": "new-password", "minlength": 5}) }}
+        {{ m.campo("confirmacao", "Confirme a senha", tipo="password", erro=erros.confirmacao,
+                   obrigatorio=True, atributos={"autocomplete": "new-password", "minlength": 5}) }}
+
+        <div class="acoes">
+            <button type="submit" class="botao">Enviar cadastro</button>
+        </div>
+    </form>
+
+    <p class="ajuda">O acesso é liberado depois que um administrador aprovar o cadastro.
+        Já tem acesso? <a href="/login">Entrar</a>.</p>
+</section>
+{% endblock %}

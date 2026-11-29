@@ -15,8 +15,10 @@ NIVEIS_CRIAVEIS = (2, 3)  # o nível 1 é só do Desenvolvedor, criado pelo scri
 TAMANHO_MAX_SENHA = 128
 
 
-def validar_usuario(nome, email, senha, perfil_id, senha_obrigatoria):
+def validar_nome_email_senha(nome, email, senha, senha_obrigatoria):
     """
+    Parte comum do cadastro pela Administração (validar_usuario) e do
+    autocadastro (validar_autocadastro): as duas telas seguem a mesma regra.
     senha_obrigatoria: True no cadastro. Na edição, senha vazia = manter a atual.
     A senha não passa por limpar_texto: espaço pode fazer parte dela.
     """
@@ -41,11 +43,30 @@ def validar_usuario(nome, email, senha, perfil_id, senha_obrigatoria):
         elif len(senha) > TAMANHO_MAX_SENHA:
             erros["senha"] = f"A senha pode ter no máximo {TAMANHO_MAX_SENHA} caracteres."
 
-    perfil_id = converter_id(perfil_id)
-    if perfil_id is None:
+    return {"nome": nome, "email": email, "senha": senha}, erros
+
+
+def validar_usuario(nome, email, senha, perfil_id, senha_obrigatoria):
+    """Cadastro e edição pela Administração (RF17): os campos comuns + o perfil."""
+    dados, erros = validar_nome_email_senha(nome, email, senha, senha_obrigatoria)
+
+    dados["perfil_id"] = converter_id(perfil_id)
+    if dados["perfil_id"] is None:
         erros["perfil_id"] = "Escolha o perfil."
 
-    return {"nome": nome, "email": email, "senha": senha, "perfil_id": perfil_id}, erros
+    return dados, erros
+
+
+def validar_autocadastro(nome, email, senha, confirmacao):
+    """
+    Autocadastro (tela pública /cadastro): os campos comuns + a confirmação
+    da senha. Não tem perfil: quem escolhe é o administrador, na aprovação.
+    """
+    dados, erros = validar_nome_email_senha(nome, email, senha, senha_obrigatoria=True)
+    # Só confere a confirmação se a senha já passou na RN48 (uma mensagem por vez)
+    if "senha" not in erros and (confirmacao or "") != dados["senha"]:
+        erros["confirmacao"] = "A confirmação não é igual à senha."
+    return dados, erros
 
 
 def validar_perfil(nome, nivel, tela_inicial):

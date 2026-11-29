@@ -45,8 +45,12 @@ def usuario_logado(request: Request) -> Usuario:
             .first()
         )
 
-    # RN29: usuário (ou perfil) inativado depois do login perde o acesso
-    if usuario is None or not usuario.ativo or not usuario.perfil.ativo:
+    # RN29: usuário (ou perfil) inativado depois do login perde o acesso.
+    # Sem perfil (autocadastro aguardando aprovação) também não entra: o login
+    # já barra, e esta é a segunda barreira, para nenhuma rota receber um
+    # usuário sem perfil (tem_permissao e nivel_abaixo usam usuario.perfil).
+    if (usuario is None or not usuario.ativo
+            or usuario.perfil is None or not usuario.perfil.ativo):
         request.session.clear()
         raise HTTPException(status_code=401)
     return usuario

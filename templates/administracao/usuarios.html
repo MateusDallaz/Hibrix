@@ -42,6 +42,55 @@
     {% endif %}
 </section>
 
+<!-- Autocadastro: pedidos feitos pela tela pública /cadastro, ainda sem perfil -->
+<section class="cartao" id="pendentes">
+    <h2>Cadastros pendentes ({{ pendentes | length }})</h2>
+    {% if pendentes %}
+    {% if not perfis %}
+    <p class="alerta alerta-aviso">Não há perfis ativos de nível abaixo do seu para aprovar. Você ainda pode recusar.</p>
+    {% endif %}
+    <div class="tabela-rolagem">
+        <table class="tabela" data-ordenavel>
+            <thead>
+                <tr><th>Nome</th><th>E-mail</th><th>Data do cadastro</th><th data-sem-ordenar>Ações</th></tr>
+            </thead>
+            <tbody>
+                {% for u in pendentes %}
+                <tr>
+                    <td>{{ u.nome }}</td>
+                    <td>{{ u.email }}</td>
+                    <td data-valor="{{ u.criado_em.isoformat() }}">{{ u.criado_em.strftime("%d/%m/%Y %H:%M") }}</td>
+                    <td>
+                        <div class="acoes-linha">
+                            {# RN42/RN43: só perfis de nível abaixo do seu (o backend confere de novo) #}
+                            {% if perfis %}
+                            <form method="post" action="/administracao/usuarios/{{ u.id }}/aprovar"
+                                  class="acoes-linha"
+                                  data-confirmar="Aprovar o cadastro de {{ u.nome }} com o perfil escolhido? Ele passa a conseguir entrar.">
+                                <label class="visualmente-oculto" for="perfil_{{ u.id }}">Perfil para {{ u.nome }}</label>
+                                <select id="perfil_{{ u.id }}" name="perfil_id" required>
+                                    <option value="">Perfil...</option>
+                                    {% for p in perfis %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}
+                                </select>
+                                <button type="submit" class="botao botao-pequeno">Aprovar</button>
+                            </form>
+                            {% endif %}
+                            <form method="post" action="/administracao/usuarios/{{ u.id }}/recusar"
+                                  data-confirmar="Recusar o cadastro de {{ u.nome }}? Ele não conseguirá entrar (o registro fica no histórico).">
+                                <button type="submit" class="botao botao-perigo botao-pequeno">Recusar</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+        {{ m.vazio("Nenhum cadastro aguardando aprovação.") }}
+    {% endif %}
+</section>
+
 <section class="cartao">
     <h2>Usuários</h2>
     <div class="tabela-rolagem">
@@ -54,20 +103,25 @@
                 <tr class="{{ 'linha-inativa' if not u.ativo }}">
                     <td>{{ u.nome }}{% if u.id == usuario.id %} (você){% endif %}</td>
                     <td>{{ u.email }}</td>
-                    <td>{{ u.perfil.nome }}</td>
-                    <td>{{ m.etiqueta("ativo" if u.ativo else "inativo") }}</td>
+                    {# Sem perfil aqui = cadastro recusado (os pendentes estão no cartão acima) #}
+                    <td>{{ u.perfil.nome if u.perfil else "—" }}</td>
+                    <td>{% if u.perfil %}{{ m.etiqueta("ativo" if u.ativo else "inativo") }}{% else %}<span class="etiqueta etiqueta-inativo">Recusado</span>{% endif %}</td>
                     <td>
-                        {# RN43: ações só para usuários de nível abaixo (o backend confere de novo) #}
-                        {% if nivel_abaixo(usuario, u.perfil.nivel) %}
+                        {# RN43: ações só para usuários de nível abaixo (o backend confere de novo).
+                           Recusado (sem perfil): só "Reativar", que o devolve para os pendentes. #}
+                        {% if not u.perfil or nivel_abaixo(usuario, u.perfil.nivel) %}
                         <div class="acoes-linha">
+                            {% if u.perfil %}
                             <a href="/administracao/usuarios?editar={{ u.id }}" class="botao botao-secundario botao-pequeno">Editar</a>
+                            {% endif %}
                             {% if u.ativo %}
                             <form method="post" action="/administracao/usuarios/{{ u.id }}/inativar"
                                   data-confirmar="Inativar {{ u.nome }}? Ele não conseguirá mais entrar no sistema.">
                                 <button type="submit" class="botao botao-secundario botao-pequeno">Inativar</button>
                             </form>
                             {% else %}
-                            <form method="post" action="/administracao/usuarios/{{ u.id }}/reativar">
+                            <form method="post" action="/administracao/usuarios/{{ u.id }}/reativar"
+                                  {% if not u.perfil %}data-confirmar="Reativar {{ u.nome }}? O cadastro volta para Cadastros pendentes."{% endif %}>
                                 <button type="submit" class="botao botao-secundario botao-pequeno">Reativar</button>
                             </form>
                             {% endif %}

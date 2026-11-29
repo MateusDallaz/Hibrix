@@ -51,6 +51,8 @@ def pagina_usuarios(request, ator, form=None, erros=None, erro_geral=None, statu
             "titulo": "Administração · Usuários",
             "usuario": ator,
             "usuarios": usuario_service.listar_usuarios(),
+            # Autocadastro: cadastros aguardando aprovação (cartão próprio)
+            "pendentes": usuario_service.listar_pendentes(),
             "perfis": perfil_service.perfis_atribuiveis(ator),
             "form": form or {},
             "erros": erros or {},
@@ -68,6 +70,11 @@ def lista_usuarios(request: Request, editar: int = None, ator: Usuario = Depends
             alvo = usuario_service.obter_usuario(editar)
         except RegistroNaoEncontrado as erro:
             raise HTTPException(status_code=404, detail=erro.mensagem)
+        if alvo.perfil is None:
+            # Autocadastro: sem perfil não há o que editar; o perfil vem do "Aprovar"
+            adicionar_mensagem(request, "Este usuário não tem perfil. Use \"Aprovar\" em "
+                                        "\"Cadastros pendentes\".", "aviso")
+            return voltar("/administracao/usuarios")
         if not nivel_abaixo(ator, alvo.perfil.nivel):
             negar_acesso(request, ator, f"editar usuário {alvo.id} (nível)", usuario_service.MSG_NIVEL)
         form = {"id": alvo.id, "nome": alvo.nome, "email": alvo.email, "perfil_id": alvo.perfil_id}
@@ -110,7 +117,45 @@ def mudar_situacao_usuario(request, usuario_id, ativo, ator):
     except AcessoNegado as erro:
         negar_acesso(request, ator, f"alterar situação do usuário {usuario_id} (nível)", erro.mensagem)
     situacao = "reativado" if ativo else "inativado"
+    if ativo and alvo.perfil_id is None:
+        situacao = "reativado e de volta aos cadastros pendentes"
     adicionar_mensagem(request, f"Usuário {alvo.nome} {situacao}.")
+    return voltar("/administracao/usuarios")
+
+
+# ---------------------------------------------------------------------------
+# Cadastros pendentes (autocadastro). Mesma permissão da aba: sem
+# "gerenciar usuários" → 403 + log de segurança (RN24, pelo pode_usuarios).
+# ---------------------------------------------------------------------------
+@router.post("/usuarios/{usuario_id}/aprovar")
+async def aprovar_cadastro(usuario_id: int, request: Request, ator: Usuario = Depends(pode_usuarios)):
+    form = await request.form()
+    try:
+        alvo, perfil = usuario_service.aprovar_cadastro(
+            usuario_id, form.get("perfil_id"), ator, ip_do_cliente(request))
+    except RegistroNaoEncontrado as erro:
+        raise HTTPException(status_code=404, detail=erro.mensagem)
+    except AcessoNegado as erro:
+        negar_acesso(request, ator, f"aprovar cadastro {usuario_id} (nível)", erro.mensagem)
+    except ErroNegocio as erro:
+        adicionar_mensagem(request, erro.mensagem, "erro")
+    else:
+        adicionar_mensagem(request, f"Cadastro de {alvo.nome} aprovado com o perfil {perfil.nome}.")
+    return voltar("/administracao/usuarios")
+
+
+@router.post("/usuarios/{usuario_id}/recusar")
+def recusar_cadastro(usuario_id: int, request: Request, ator: Usuario = Depends(pode_usuarios)):
+    try:
+        alvo = usuario_service.recusar_cadastro(usuario_id, ator, ip_do_cliente(request))
+    except RegistroNaoEncontrado as erro:
+        raise HTTPException(status_code=404, detail=erro.mensagem)
+    except AcessoNegado as erro:
+        negar_acesso(request, ator, f"recusar cadastro {usuario_id} (nível)", erro.mensagem)
+    except ErroNegocio as erro:
+        adicionar_mensagem(request, erro.mensagem, "erro")
+    else:
+        adicionar_mensagem(request, f"Cadastro de {alvo.nome} recusado. Ele não consegue entrar.")
     return voltar("/administracao/usuarios")
 
 

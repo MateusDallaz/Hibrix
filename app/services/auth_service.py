@@ -3,6 +3,11 @@ Regras de login (RF01, RN29, RN40, RN49).
 
 - RN40: a senha é conferida pelo hash PBKDF2 (app/security.py).
 - RN29: usuário inativo não entra. Também barramos perfil inativo.
+- Autocadastro: usuário ativo SEM perfil está aguardando aprovação. Com a
+  senha certa ele recebe um aviso próprio (log de acesso "login_pendente",
+  que não conta para o bloqueio da RN49). Com a senha errada, nada muda:
+  mensagem genérica e "login_falha". Cadastro recusado (inativo) também
+  recebe a mensagem genérica, como qualquer usuário inativo.
 - RN49: 5 erros em 15 minutos bloqueiam o e-mail por 15 minutos.
 - A mensagem de erro é genérica: nunca dizemos se o e-mail existe ou se
   só a senha está errada. Isso impede alguém de descobrir quais e-mails
@@ -25,6 +30,7 @@ TEMPO_BLOQUEIO = timedelta(minutes=15)
 
 MSG_LOGIN_INVALIDO = "E-mail ou senha inválidos."
 MSG_LOGIN_BLOQUEADO = "Muitas tentativas sem sucesso. Aguarde 15 minutos e tente novamente."
+MSG_CADASTRO_PENDENTE = "Seu cadastro ainda está aguardando aprovação."
 
 # Hash de uma senha qualquer, usado quando o e-mail não existe. Conferimos a
 # senha digitada contra ele só para gastar o mesmo tempo de um login real.
@@ -85,22 +91,32 @@ def autenticar(email: str, senha: str, ip: str) -> Usuario:
             hash_salvo = usuario.senha_hash if usuario else HASH_FALSO
             senha_correta = verificar_senha(senha, hash_salvo)
 
-            if usuario and senha_correta and usuario.ativo and usuario.perfil.ativo:
+            senha_e_usuario_ok = usuario and senha_correta and usuario.ativo
+
+            if senha_e_usuario_ok and usuario.perfil is None:
+                # Autocadastro ainda não aprovado. Só chega aqui quem sabe a
+                # senha, então dizer o motivo não revela e-mails a ninguém.
+                registrar_log(sessao, "acesso", "login_pendente", usuario_id=usuario.id,
+                              email_tentado=email, detalhes="cadastro aguardando aprovação", ip=ip)
+                mensagem = MSG_CADASTRO_PENDENTE
+
+            elif senha_e_usuario_ok and usuario.perfil.ativo:
                 registrar_log(sessao, "acesso", "login_ok", usuario_id=usuario.id,
                               email_tentado=email, ip=ip)
                 return usuario  # sair do "with" normalmente faz o commit do log
 
-            # Motivo real só no log (nunca a senha digitada, RN52)
-            if usuario is None:
-                motivo = "e-mail não cadastrado"
-            elif not senha_correta:
-                motivo = "senha incorreta"
             else:
-                motivo = "usuário ou perfil inativo"
-            registrar_log(sessao, "seguranca", "login_falha", nivel="aviso",
-                          usuario_id=usuario.id if usuario else None,
-                          email_tentado=email, detalhes=motivo, ip=ip)
-            mensagem = MSG_LOGIN_INVALIDO
+                # Motivo real só no log (nunca a senha digitada, RN52)
+                if usuario is None:
+                    motivo = "e-mail não cadastrado"
+                elif not senha_correta:
+                    motivo = "senha incorreta"
+                else:
+                    motivo = "usuário ou perfil inativo"
+                registrar_log(sessao, "seguranca", "login_falha", nivel="aviso",
+                              usuario_id=usuario.id if usuario else None,
+                              email_tentado=email, detalhes=motivo, ip=ip)
+                mensagem = MSG_LOGIN_INVALIDO
 
     # O erro é lançado FORA do "with": se fosse lançado dentro, o transacao()
     # faria rollback e o log da tentativa errada se perderia.

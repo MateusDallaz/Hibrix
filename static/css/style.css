@@ -297,6 +297,14 @@ a { color: var(--cor-primaria); }
 /* Botões de ação dentro da linha da tabela */
 .acoes-linha { display: flex; gap: 6px; flex-wrap: wrap; }
 .acoes-linha form { margin: 0; }
+/* Cadastros pendentes: escolha do perfil ao lado do botão Aprovar */
+.acoes-linha select { padding: 3px 6px; font-size: 0.85rem; border: 1px solid var(--cor-borda); border-radius: 4px; }
+
+/* Texto só para leitor de tela (ex.: rótulo do perfil nos cadastros pendentes) */
+.visualmente-oculto {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap;
+}
 .linha-inativa { color: var(--cor-texto-suave); }
 .linha-atrasada { background: var(--vermelho-fundo); } /* RN12: venda atrasada em destaque */
 .filtros-compacto { margin-bottom: 0; }

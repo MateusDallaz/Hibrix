@@ -103,7 +103,9 @@ class Usuario(Base):
     # RN40: guarda "pbkdf2_sha512$iteracoes$salt$hash" (ver app/security.py).
     # O salt já vai dentro deste texto, por isso não há coluna senha_salt.
     senha_hash = Column(String(255), nullable=False)
-    perfil_id = Column(Integer, ForeignKey("perfis.id"), nullable=False)
+    # Autocadastro: vazio (NULL) = sem perfil, ou seja, sem nenhuma permissão.
+    # ativo + sem perfil = aguardando aprovação; inativo + sem perfil = recusado.
+    perfil_id = Column(Integer, ForeignKey("perfis.id"), nullable=True)
     ativo = Column(Boolean, nullable=False, default=True)  # RN29: inativo não loga
     criado_em = Column(DateTime, nullable=False, server_default=func.now())
 

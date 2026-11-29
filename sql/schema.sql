@@ -154,7 +154,7 @@ CREATE TABLE `usuarios` (
   `nome` varchar(100) NOT NULL,
   `email` varchar(120) NOT NULL,
   `senha_hash` varchar(255) NOT NULL,
-  `perfil_id` int(11) NOT NULL,
+  `perfil_id` int(11) DEFAULT NULL,
   `ativo` tinyint(1) NOT NULL,
   `criado_em` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),

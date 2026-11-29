@@ -34,7 +34,8 @@ def redefinir():
         if usuario is None:
             raise ValueError("Nenhum usuário com esse e-mail. Nada foi alterado.")
 
-        print(f"Usuário encontrado: {usuario.nome} (perfil: {usuario.perfil.nome})")
+        perfil = usuario.perfil.nome if usuario.perfil else "sem perfil (autocadastro)"
+        print(f"Usuário encontrado: {usuario.nome} (perfil: {perfil})")
         senha = getpass.getpass("Senha nova (mín. 5 caracteres e 1 especial): ")
         confirmacao = getpass.getpass("Repita a senha nova: ")
 
