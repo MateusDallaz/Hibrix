@@ -15,6 +15,7 @@
 //   data-ordenavel          na <table>: clicar no título da coluna ordena as linhas
 //   data-sem-ordenar        no <th>: aquela coluna não ordena
 //   data-valor="..."        no <td>: valor usado na ordenação no lugar do texto
+//   (sem atributo)          <section class="cartao"> com <h2>: abre/fecha pelo título (seção 7)
 
 // 1. Menu lateral no celular ------------------------------------------------
 document.querySelectorAll("[data-alternar-menu]").forEach(function (botao) {
@@ -224,5 +225,76 @@ document.querySelectorAll("table[data-ordenavel]").forEach(function (tabela) {
             th.setAttribute("aria-sort", crescente ? "ascending" : "descending");
             ordenarTabela(tabela, indice, crescente);
         });
+    });
+});
+
+// 7. Cartões retráteis -------------------------------------------------------
+// Todo <section class="cartao"> cujo primeiro elemento é um <h2> pode ser
+// aberto e fechado clicando no título. Os cartões de login e de erro
+// (cartao-estreito) usam <h1> e ficam de fora.
+//
+// Como funciona: o título vira um botão e a classe "cartao-fechado" no
+// <section> esconde tudo, menos o título (ver style.css). Nada é apagado:
+// o conteúdo só fica escondido, e os formulários continuam funcionando.
+//
+// - Todos começam ABERTOS. O que o usuário fechar fica guardado no navegador
+//   dele (localStorage), por página e por título do cartão.
+// - O cartão abre sozinho, sem olhar o que foi guardado, quando:
+//     * tem erro de validação (campo vermelho ou mensagem de erro), para o
+//       erro nunca ficar escondido;
+//     * o endereço aponta para ele (ex.: /estoque#balcao depois de uma venda).
+
+// localStorage pode não existir ou dar erro (janela anônima, bloqueio de
+// cookies). Por isso tudo fica dentro de try/catch: sem ele, só não lembra.
+function lerEstado(chave) {
+    try { return window.localStorage.getItem(chave); } catch (erro) { return null; }
+}
+function gravarEstado(chave, valor) {
+    try {
+        if (valor === null) {
+            window.localStorage.removeItem(chave);
+        } else {
+            window.localStorage.setItem(chave, valor);
+        }
+    } catch (erro) { /* sem localStorage: segue sem lembrar */ }
+}
+
+document.querySelectorAll("section.cartao:not(.cartao-estreito)").forEach(function (cartao) {
+    var titulo = cartao.firstElementChild;
+    if (!titulo || titulo.tagName !== "H2") {
+        return;
+    }
+    // Chave = página + título sem o número entre parênteses do fim, para
+    // "A definir (3)" e "A definir (5)" serem o mesmo cartão
+    var nome = titulo.textContent.trim().replace(/\s*\(\d+\)$/, "");
+    var chave = "hibrix-cartao:" + window.location.pathname + ":" + nome;
+
+    // O texto do título vai para dentro de um botão (mouse e teclado)
+    var botao = document.createElement("button");
+    botao.type = "button";
+    botao.className = "botao-retratil";
+    botao.textContent = titulo.textContent.trim();
+    titulo.textContent = "";
+    titulo.appendChild(botao);
+
+    function mostrar(aberto) {
+        cartao.classList.toggle("cartao-fechado", !aberto);
+        botao.setAttribute("aria-expanded", aberto ? "true" : "false");
+    }
+
+    var temErro = cartao.querySelector(".campo-com-erro, .alerta-erro") !== null;
+    var apontado = cartao.id !== "" && window.location.hash === "#" + cartao.id;
+
+    if (temErro || apontado) {
+        mostrar(true);
+    } else {
+        mostrar(lerEstado(chave) !== "fechado");
+    }
+
+    botao.addEventListener("click", function () {
+        var abrir = cartao.classList.contains("cartao-fechado");
+        mostrar(abrir);
+        // Só guarda quem está fechado; aberto é o padrão
+        gravarEstado(chave, abrir ? null : "fechado");
     });
 });

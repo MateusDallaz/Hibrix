@@ -391,3 +391,20 @@ a { color: var(--cor-primaria); }
 /* A seta aparece só na coluna que está ordenando (aria-sort é posto pelo JS) */
 th[aria-sort="ascending"] .botao-ordenar::after { content: " ▲"; }
 th[aria-sort="descending"] .botao-ordenar::after { content: " ▼"; }
+
+/* Cartões retráteis (main.js, seção 7): o título vira um botão */
+.botao-retratil {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    text-align: left;
+}
+.botao-retratil::before { content: "▾ "; color: var(--cor-texto-suave); }       /* aberto */
+.botao-retratil[aria-expanded="false"]::before { content: "▸ "; }               /* fechado */
+.botao-retratil:hover { text-decoration: underline; }
+/* Fechado: esconde tudo do cartão, menos o título */
+.cartao-fechado > :not(h2) { display: none; }
+.cartao-fechado > h2 { margin-bottom: 0; }
