@@ -144,6 +144,7 @@
                 <tr>
                     <th>Código interno</th><th>Código fabricante</th><th>Nome</th><th>Fornecedor</th>
                     <th>Modelo</th>
+                    <th class="numero" title="Peças com status Disponível">Em estoque</th>
                     {% if mostra_custo %}<th class="numero">Custo padrão</th>{% endif %}
                     <th>Sob encomenda</th><th>Situação</th><th>Ações</th>
                 </tr>
@@ -156,6 +157,8 @@
                     <td>{{ p.nome }}</td>
                     <td>{{ p.fornecedor.nome }}</td>
                     <td>{{ p.modelo or "—" }}</td>
+                    {# Sem peça disponível o produto não vem na contagem: mostra 0 #}
+                    <td class="numero">{{ em_estoque.get(p.id, 0) }}</td>
                     {% if mostra_custo %}
                     <td class="numero">R$ {{ "%.2f" | format(p.custo_padrao) | replace(".", ",") }}</td>
                     {% endif %}

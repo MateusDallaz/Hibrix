@@ -13,7 +13,7 @@ Regras dos produtos (RF03, RN01 a RN05, RN39).
   o custo atual é mantido; um produto novo precisa de custo, então só quem
   tem a permissão consegue cadastrá-lo.
 """
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 
@@ -54,6 +54,30 @@ def listar_produtos(busca="", fornecedor_id=None, situacao="ativos"):
             consulta = consulta.filter(Produto.ativo.is_(False))
 
         return consulta.order_by(Produto.codigo_interno).all()
+
+
+def pecas_disponiveis_por_produto():
+    """
+    Coluna "Em estoque" da T06: quantas peças Disponíveis cada produto tem.
+
+    Cada unidade física continua sendo uma linha da tabela pecas, com ID
+    próprio, para rastrear as devoluções por unidade (RN16 a RN18). A
+    quantidade NÃO é guardada no banco: é contada na hora, numa consulta só
+    para todos os produtos (GROUP BY), sem uma consulta por produto:
+
+        SELECT produto_id, COUNT(id) FROM pecas
+        WHERE status = 'disponivel' GROUP BY produto_id
+
+    Devolve {produto_id: quantidade}. Produto sem peça disponível não aparece
+    no resultado; a tela mostra 0 nesse caso.
+    """
+    with transacao() as sessao:
+        return dict(
+            sessao.query(Peca.produto_id, func.count(Peca.id))
+            .filter(Peca.status == "disponivel")
+            .group_by(Peca.produto_id)
+            .all()
+        )
 
 
 def buscar_produto(sessao, produto_id):

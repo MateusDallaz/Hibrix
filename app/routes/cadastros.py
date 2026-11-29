@@ -152,6 +152,8 @@ def pagina_produtos(request, usuario, form=None, erros=None, erro_geral=None, st
             "usuario": usuario,
             "produtos": produto_service.listar_produtos(
                 filtros["busca"], filtros["fornecedor"], filtros["situacao"]),
+            # Coluna "Em estoque": peças Disponíveis de cada produto, contadas na hora
+            "em_estoque": produto_service.pecas_disponiveis_por_produto(),
             "fornecedores": fornecedor_service.listar_fornecedores(),
             "modelos": MODELOS_PRODUTO,
             "filtros": filtros,
