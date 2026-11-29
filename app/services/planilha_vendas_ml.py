@@ -9,13 +9,24 @@ Como é o relatório do ML (seção 11 do planejamento):
 - linhas 1 a 5: cabeçalho do relatório. A linha 4 traz a data em que ele foi
   gerado: "Status das suas vendas em 27 de novembro de 2026, às 09:34 hs.";
 - linha 6: nomes das colunas; dados a partir da linha 7;
-- há nomes repetidos ("Unidades", "Forma de entrega", "Endereço"), então
-  cada coluna é lida pela POSIÇÃO (A, B, D...) e o nome só é conferido;
 - não existe coluna de data limite: ela é deduzida do texto do Estado e da
   Descrição do status (função interpretar_situacao).
 
-Dados de compradores (nome, CPF, endereço) ficam nas colunas AD a AP e
-nunca são lidos (regra 8 do CLAUDE.md, RN52).
+Por que as colunas são achadas PELO NOME e não pela posição?
+O ML monta o relatório com colunas diferentes dependendo da conta. Na
+"CS Peças (Conta 01)", por exemplo, não existe a coluna "Depósito" e surge
+outra entre "SKU" e "Forma de entrega"; com posição fixa, "Estado" caía na
+coluna errada e o arquivo era rejeitado. Por isso a função mapear_colunas
+procura cada nome na linha 6 e guarda em qual coluna ele está.
+
+Nomes repetidos: vale a PRIMEIRA ocorrência, da esquerda para a direita.
+- "Estado": o 1º é o status da venda; o 2º é a UF do endereço do comprador
+  e NUNCA é lido;
+- "Unidades": o 1º é o da venda; os outros são da devolução e da reclamação;
+- "Forma de entrega": o 1º é o da venda; o 2º é o da devolução.
+
+Dados de compradores (nome, CPF, endereço) nunca são lidos (regra 8 do
+CLAUDE.md, RN52): o código só acessa as colunas dos 8 campos de COLUNAS.
 """
 import csv
 import io
@@ -29,16 +40,16 @@ from app.services.erros import ErroNegocio
 LINHA_DATA_RELATORIO = 4
 LINHA_CABECALHO = 6
 
-# Colunas usadas: (letra, índice começando em 0, nome esperado na linha 6)
+# Os 8 campos obrigatórios: campo → nome da coluna na linha 6
 COLUNAS = {
-    "pedido": ("A", 0, "N.º de venda"),
-    "data_venda": ("B", 1, "Data de venda"),
-    "estado": ("D", 3, "Estado"),
-    "descricao": ("E", 4, "Descrição do status"),
-    "pacote": ("F", 5, "Pacote de diversos produtos"),
-    "unidades": ("H", 7, "Unidades"),
-    "sku": ("W", 22, "SKU"),
-    "forma_entrega": ("AQ", 42, "Forma de entrega"),
+    "pedido": "N.º de venda",
+    "data_venda": "Data de venda",
+    "estado": "Estado",
+    "descricao": "Descrição do status",
+    "pacote": "Pacote de diversos produtos",
+    "unidades": "Unidades",
+    "sku": "SKU",
+    "forma_entrega": "Forma de entrega",
 }
 
 MESES = {
@@ -87,18 +98,13 @@ def ler_linhas(conteudo, nome_arquivo):
     raise ErroNegocio("Formato não aceito. Envie o relatório do ML em .xlsx ou .csv.")
 
 
-def valor(linha, campo):
-    """Valor de uma coluna da linha (vazio se a linha for mais curta)."""
-    indice = COLUNAS[campo][1]
-    return linha[indice] if indice < len(linha) else None
-
-
-def texto(linha, campo):
+def texto(linha, indice):
     """
-    Valor como texto. Número inteiro guardado como decimal pelo Excel
+    Valor da coluna como texto (vazio se a linha for mais curta).
+    Número inteiro guardado como decimal pelo Excel
     (2000019702599260.0 ou 1.0) vira "2000019702599260" e "1".
     """
-    v = valor(linha, campo)
+    v = linha[indice] if indice < len(linha) else None
     if v is None:
         return ""
     if isinstance(v, float) and v.is_integer():
@@ -107,20 +113,42 @@ def texto(linha, campo):
 
 
 # ===========================================================================
-# CONFERIR O CABEÇALHO (RN21: falta coluna → rejeita o arquivo inteiro)
+# ACHAR AS COLUNAS PELO NOME (RN21: falta coluna → rejeita o arquivo inteiro)
 # ===========================================================================
-def conferir_colunas(linhas):
+def normalizar_nome(nome):
+    """' Descrição  do STATUS ' → 'descrição do status' (sem diferença de maiúsculas e espaços)."""
+    return " ".join(str(nome or "").split()).lower()
+
+
+def mapear_colunas(linhas):
+    """
+    Lê a linha 6 e devolve {campo: índice da coluna} para os 8 campos de COLUNAS.
+    Nome repetido → fica a PRIMEIRA coluna (ver o comentário do topo do arquivo).
+    Algum campo não encontrado → ErroNegocio listando os nomes que faltam (RN21).
+    """
     if len(linhas) < LINHA_CABECALHO:
         raise ErroNegocio("A planilha não tem o cabeçalho do relatório de vendas do ML.")
     cabecalho = linhas[LINHA_CABECALHO - 1]
+
+    # nome da coluna → índice. Percorre da esquerda para a direita e não
+    # sobrescreve um nome que já apareceu: assim fica a 1ª ocorrência.
+    posicoes = {}
+    for indice, nome in enumerate(cabecalho):
+        nome = normalizar_nome(nome)
+        if nome and nome not in posicoes:
+            posicoes[nome] = indice
+
+    indices = {}
     faltando = []
-    for letra, indice, nome in COLUNAS.values():
-        achado = str(cabecalho[indice]).strip() if indice < len(cabecalho) and cabecalho[indice] else ""
-        if achado.lower() != nome.lower():
-            faltando.append(f"{nome} (coluna {letra})")
+    for campo, nome in COLUNAS.items():
+        if normalizar_nome(nome) in posicoes:
+            indices[campo] = posicoes[normalizar_nome(nome)]
+        else:
+            faltando.append(nome)
     if faltando:
         raise ErroNegocio("Planilha rejeitada: coluna obrigatória não encontrada: "
                           + "; ".join(faltando) + ". Use o relatório de vendas exportado do ML, sem alterar as colunas.")
+    return indices
 
 
 def converter_data_hora(texto_data):
@@ -138,7 +166,12 @@ def converter_data_hora(texto_data):
 
 
 def data_do_relatorio(linhas):
-    """Data em que o relatório foi gerado (linha 4). Usada para "amanhã" e atrasadas."""
+    """
+    Data em que o relatório foi gerado (linha 4). Usada para "amanhã" e atrasadas.
+    O texto pode vir com prefixo e espaço duplo ("Vendas  Status das suas vendas
+    em 29 de novembro de 2026, às 14:57 hs."): o regex procura a data em
+    qualquer ponto do texto, então o que vem antes não atrapalha.
+    """
     celula = linhas[LINHA_DATA_RELATORIO - 1][0] if linhas[LINHA_DATA_RELATORIO - 1] else ""
     data_hora = converter_data_hora(str(celula or ""))
     if data_hora is None:
@@ -216,7 +249,7 @@ def ler_planilha_vendas(conteudo, nome_arquivo):
     que também precisa do banco para conferir pedidos repetidos (RN06).
     """
     linhas = ler_linhas(conteudo, nome_arquivo)
-    conferir_colunas(linhas)
+    col = mapear_colunas(linhas)  # {campo: índice}; só estas colunas são lidas (RN52)
     data_relatorio = data_do_relatorio(linhas)
 
     lidas = []
@@ -224,15 +257,15 @@ def ler_planilha_vendas(conteudo, nome_arquivo):
         if not any(v not in (None, "") for v in linha):
             continue  # linha totalmente vazia (fim da planilha)
         acao, resultado = interpretar_situacao(
-            texto(linha, "estado"), texto(linha, "descricao"),
-            texto(linha, "forma_entrega"), data_relatorio)
+            texto(linha, col["estado"]), texto(linha, col["descricao"]),
+            texto(linha, col["forma_entrega"]), data_relatorio)
         lidas.append({
             "numero_linha": numero,
-            "pedido": texto(linha, "pedido"),
-            "data_venda": texto(linha, "data_venda"),
-            "unidades": texto(linha, "unidades"),
-            "sku": texto(linha, "sku"),
-            "pacote": texto(linha, "pacote").lower() == "sim",
+            "pedido": texto(linha, col["pedido"]),
+            "data_venda": texto(linha, col["data_venda"]),
+            "unidades": texto(linha, col["unidades"]),
+            "sku": texto(linha, col["sku"]),
+            "pacote": texto(linha, col["pacote"]).lower() == "sim",
             "acao": acao,
             "data_limite": resultado if acao == "importar" else None,
             "motivo": resultado if acao == "ignorar" else None,
