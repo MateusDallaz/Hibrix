@@ -100,6 +100,9 @@
                 <tr>
                     <th>Peça</th><th>Código interno</th><th>Código fabricante</th><th>Produto</th><th>Fornecedor</th>
                     <th>Status</th>
+                    {# Uma linha por unidade (o ID é usado nas devoluções, RN16–RN18); este número
+                       é o total de peças Disponíveis do produto, repetido em cada linha dele #}
+                    <th class="numero" title="Total de peças Disponíveis deste produto">Disponíveis do produto</th>
                     {% if ve_detalhes %}<th class="numero">Retornos</th>{% endif %}
                     {% if mostra_custo %}<th class="numero">Custo</th>{% endif %}
                     <th>Entrada</th><th></th>
@@ -114,6 +117,7 @@
                     <td>{{ p.produto.nome }}</td>
                     <td>{{ p.produto.fornecedor.nome }}</td>
                     <td>{{ sp.status(p, ve_detalhes) }}</td>
+                    <td class="numero">{{ disponiveis.get(p.produto_id, 0) }}</td>
                     {% if ve_detalhes %}<td class="numero">{{ p.qtd_retornos }}</td>{% endif %}
                     {% if mostra_custo %}<td class="numero">{{ p.custo | moeda }}</td>{% endif %}
                     <td>{{ p.data_entrada.strftime("%d/%m/%Y") if p.data_entrada else "—" }}</td>

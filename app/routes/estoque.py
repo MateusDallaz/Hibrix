@@ -16,7 +16,8 @@ from app.dependencias import exigir_permissao, ip_do_cliente, tem_permissao
 from app.jinja import templates
 from app.mensagens import adicionar_mensagem
 from app.models import STATUS_PECA, Usuario
-from app.services import balcao_service, devolucao_service, estoque_service, fornecedor_service
+from app.services import (balcao_service, devolucao_service, estoque_service, fornecedor_service,
+                          produto_service)
 from app.services.erros import ErroNegocio, RegistroNaoEncontrado
 from app.validations.cadastros import converter_id
 
@@ -52,6 +53,10 @@ def estoque(request: Request, usuario: Usuario = Depends(pode_ver)):
             "resumo": estoque_service.resumo_do_valor() if tem_permissao(usuario, "ver_custos") else None,
             "bloqueadas": estoque_service.quantidade_bloqueadas() if ve_detalhes else 0,
             "pecas": estoque_service.listar_pecas(filtros["fornecedor"], filtros["status"], filtros["busca"]),
+            # Coluna "Disponíveis do produto": {produto_id: peças Disponíveis}, numa
+            # consulta só (GROUP BY), a mesma da coluna "Em estoque" da tela de Produtos.
+            # Não envolve custo, então aparece para todos que veem o estoque.
+            "disponiveis": produto_service.pecas_disponiveis_por_produto(),
             "fornecedores": fornecedor_service.listar_fornecedores(),
             "lista_status": STATUS_PECA,
             "filtros": filtros,
