@@ -140,7 +140,7 @@ def filtros_da_url(request):
 
 
 def pagina_produtos(request, usuario, form=None, erros=None, erro_geral=None, status_code=200,
-                    form_entrada=None, erros_entrada=None):
+                    form_entrada=None, erros_entrada=None, confirmar_entrada=None):
     filtros = filtros_da_url(request)
     # Botão "Entrada" da lista: /cadastros/produtos?entrada=ID já escolhe o produto
     if form_entrada is None:
@@ -164,6 +164,8 @@ def pagina_produtos(request, usuario, form=None, erros=None, erro_geral=None, st
             "produtos_ativos": produto_service.listar_produtos(situacao="ativos"),
             "form_entrada": form_entrada,
             "erros_entrada": erros_entrada or {},
+            # Texto da pergunta quando o produto já tem peças Disponíveis (None = sem pergunta)
+            "confirmar_entrada": confirmar_entrada,
         },
         status_code=status_code,
     )
@@ -259,10 +261,14 @@ async def entrada_de_pecas(request: Request, usuario: Usuario = Depends(ver_prod
         produto, ids = estoque_service.dar_entrada(
             form, tem_permissao(usuario, "ver_custos"), usuario, ip_do_cliente(request))
     except ErroNegocio as erro:
+        if "confirmar" in erro.erros:
+            # Não é erro: o produto já tem peças Disponíveis e a entrada precisa
+            # ser confirmada. A tela mostra a pergunta e o botão "Confirmar entrada".
+            return pagina_produtos(request, usuario, form_entrada=form, confirmar_entrada=erro.mensagem)
         return pagina_produtos(request, usuario, erro_geral=erro.mensagem, status_code=400,
                                form_entrada=form, erros_entrada=erro.erros)
 
-    faixa = f"{ids[0]}" if len(ids) == 1 else f"{ids[0]} a {ids[-1]}"
+    faixa =f"{ids[0]}" if len(ids) == 1 else f"{ids[0]} a {ids[-1]}"
     adicionar_mensagem(request, f"Entrada registrada: {len(ids)} peça(s) de {produto.codigo_interno} "
                                 f"· {produto.nome} (peças {faixa}), todas Disponíveis.")
     return voltar(f"/cadastros/produtos?entrada={produto.id}#entrada")

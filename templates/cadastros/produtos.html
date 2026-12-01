@@ -76,12 +76,30 @@
 <!-- RF04: entrada manual de peças (carga inicial do estoque e compras) -->
 <section class="cartao" id="entrada">
     <h2>Dar entrada de peças</h2>
-    {% if produtos_ativos %}
+    {% if confirmar_entrada %}
+    {# O produto já tem peças Disponíveis: pede confirmação antes de gravar.
+       Os dados vão escondidos para a confirmação valer só para ESTA entrada;
+       o backend (estoque_service.dar_entrada) só grava com confirmar = "sim". #}
+    <div class="alerta alerta-aviso" role="alert"><span>{{ confirmar_entrada }}</span></div>
+    <form method="post" action="/cadastros/produtos/entrada" class="formulario">
+        <input type="hidden" name="produto_id" value="{{ form_entrada.produto_id }}">
+        <input type="hidden" name="quantidade" value="{{ form_entrada.quantidade }}">
+        {% if mostra_custo %}<input type="hidden" name="custo" value="{{ form_entrada.custo or '' }}">{% endif %}
+        <input type="hidden" name="confirmar" value="sim">
+        <div class="acoes">
+            <button type="submit" class="botao">Confirmar entrada</button>
+            <a href="/cadastros/produtos#entrada" class="botao botao-secundario">Cancelar</a>
+        </div>
+    </form>
+    {% elif produtos_ativos %}
     <form method="post" action="/cadastros/produtos/entrada" class="formulario">
         <div class="formulario-grade">
+            {# Cada opção mostra quantas peças Disponíveis o produto já tem (evita entrada repetida) #}
             {% set opcoes_produto = [] %}
             {% for p in produtos_ativos %}
-                {% set _ = opcoes_produto.append((p.id, p.codigo_interno ~ " · " ~ p.nome)) %}
+                {% set _ = opcoes_produto.append((p.id, p.codigo_interno ~ " · " ~ p.nome
+                                                  ~ " (" ~ em_estoque.get(p.id, 0) ~ " disponíve"
+                                                  ~ ("l" if em_estoque.get(p.id, 0) == 1 else "is") ~ ")")) %}
             {% endfor %}
             {{ m.selecao("produto_id", "Produto", opcoes_produto, selecionado=form_entrada.produto_id,
                          erro=erros_entrada.produto_id, obrigatorio=True) }}

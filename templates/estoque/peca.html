@@ -56,6 +56,26 @@
 </section>
 {% endif %}
 
+{# Estorno de entrada lançada por engano: só peça Disponível e sem nenhuma história
+   (estoque_service.motivo_para_nao_estornar); o backend confere tudo de novo #}
+{% if pode_estornar %}
+<section class="cartao">
+    <h2>Estornar entrada</h2>
+    <p class="ajuda">Use só se esta peça foi lançada por engano e não existe fisicamente.
+        Ela é excluída do estoque e do valor; o estorno fica registrado no log.</p>
+    <form method="post" action="/estoque/pecas/{{ peca.id }}/estornar" class="formulario"
+          data-confirmar="Excluir a peça {{ peca.id }} ({{ peca.produto.codigo_interno }}) do estoque? Isso não pode ser desfeito.">
+        <div class="campo">
+            <label for="motivo">Motivo do estorno <span class="obrigatorio" title="Obrigatório">*</span></label>
+            <textarea id="motivo" name="motivo" rows="2" maxlength="1000" required></textarea>
+        </div>
+        <div class="acoes">
+            <button type="submit" class="botao botao-perigo">Estornar entrada</button>
+        </div>
+    </form>
+</section>
+{% endif %}
+
 {# RF13: histórico — só para quem pode ver o motivo das indisponibilidades (RN38) #}
 {% if ve_detalhes %}
 <section class="cartao">

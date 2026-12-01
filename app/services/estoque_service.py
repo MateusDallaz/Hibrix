@@ -16,7 +16,7 @@ from sqlalchemy.orm import joinedload
 
 from app.database import transacao
 from app.datas import agora
-from app.models import Alocacao, Devolucao, Fornecedor, Peca, Produto, Venda
+from app.models import Alocacao, Devolucao, Fornecedor, Log, Peca, Produto, Venda
 from app.services.erros import ErroNegocio, RegistroNaoEncontrado
 from app.services.log_service import registrar_log
 from app.validations.cadastros import normalizar_codigo
@@ -180,12 +180,91 @@ def alterar_condicao(peca_id, novo_status, texto, ator, ip):
 
 
 # ===========================================================================
+# ESTORNO DE ENTRADA LANÇADA POR ENGANO (complemento do RF04)
+# ===========================================================================
+# Por que excluir a peça e não marcá-la como Avariada?
+# Avariada continua EM_ESTOQUE e entra no valor de Avarias (RN20): uma peça
+# que nunca existiu distorceria esses números. Como a peça estornada não tem
+# nenhuma história (nunca vendida, devolvida ou mudada de condição), excluí-la
+# não apaga histórico de verdade; e o log guarda tudo (RN50: o log não é apagado).
+# Assim não é preciso mudar a estrutura do banco (nem um status novo).
+def motivo_para_nao_estornar(sessao, peca):
+    """
+    Devolve None se a peça pode ser estornada, ou o motivo (texto) se não pode.
+    Conferências:
+    - está Disponível;
+    - não está ligada a nenhuma venda agora (tabela alocacoes);
+    - nunca foi vendida no balcão (o cancelamento apaga a alocação, então
+      conferimos o log "venda_balcao", que guarda o número da peça);
+    - nunca teve devolução e continua com o retorno da entrada (RN18);
+    - nunca mudou de condição (logs com entidade "pecas": condição, liberação,
+      bloqueio, devolução).
+    Limite: a reserva de uma venda do ML que depois foi cancelada não deixa o
+    número da peça em lugar nenhum (o cancelamento apaga a alocação), então
+    esse caso não tem como ser conferido.
+    """
+    if peca.status != "disponivel":
+        return "só peça Disponível pode ser estornada."
+    if sessao.query(Alocacao.id).filter(Alocacao.peca_id == peca.id).first():
+        return "a peça está ligada a uma venda."
+    if sessao.query(Devolucao.id).filter(Devolucao.peca_id == peca.id).first() or peca.qtd_retornos > 1:
+        return "a peça já teve devolução."
+    if sessao.query(Log.id).filter(Log.entidade == "pecas", Log.entidade_id == peca.id).first():
+        return "a peça já teve mudança de condição registrada."
+    if (sessao.query(Log.id)
+            .filter(Log.acao == "venda_balcao", Log.detalhes.like(f"peça {peca.id} (%")).first()):
+        return "a peça já foi vendida no balcão."
+    return None
+
+
+def pode_estornar(peca_id):
+    """Para a T05 mostrar ou não o botão (a conferência que vale é a de estornar_peca)."""
+    with transacao() as sessao:
+        peca = sessao.get(Peca, peca_id)
+        return peca is not None and motivo_para_nao_estornar(sessao, peca) is None
+
+
+def estornar_peca(peca_id, motivo, ator, ip):
+    """
+    Exclui uma peça lançada por engano na entrada (RF04), se ela não tiver
+    nenhuma história (motivo_para_nao_estornar). Exige um motivo.
+    A exclusão e o log "peca_estornada" vão na mesma transação (RN22, RN53).
+    Devolve um dicionário com os dados da peça estornada, para a mensagem.
+    """
+    motivo, erro = validar_texto(motivo, True, "Informe o motivo do estorno.", TAMANHO_MAX_DESCRICAO)
+    if erro:
+        raise ErroNegocio(erro, {"motivo": erro})
+
+    with transacao() as sessao:
+        peca = (sessao.query(Peca).options(joinedload(Peca.produto))
+                .filter(Peca.id == peca_id).with_for_update().first())  # trava a linha até o commit
+        if peca is None:
+            raise RegistroNaoEncontrado("Peça não encontrada.")
+        impedimento = motivo_para_nao_estornar(sessao, peca)
+        if impedimento:
+            raise ErroNegocio(f"A peça {peca.id} não pode ser estornada: {impedimento}")
+
+        dados = {"id": peca.id, "codigo": peca.produto.codigo_interno, "nome": peca.produto.nome,
+                 "custo": peca.custo}
+        registrar_log(sessao, "auditoria", "peca_estornada", nivel="aviso", usuario_id=ator.id,
+                      entidade="pecas", entidade_id=peca.id,
+                      detalhes=f"peça {peca.id} de {dados['codigo']} (produto {peca.produto_id}), "
+                               f"custo R$ {peca.custo}, entrada em {peca.data_entrada:%d/%m/%Y}: "
+                               f"{motivo}",
+                      ip=ip)
+        sessao.delete(peca)
+        return dados
+
+
+# ===========================================================================
 # ENTRADA MANUAL DE PEÇAS (RF04, RN05)
 # ===========================================================================
 def dar_entrada(formulario, pode_informar_custo, ator, ip):
     """
     Cria as unidades físicas de um produto, todas Disponíveis.
     Devolve (produto, lista de ids das peças criadas).
+    Produto que já tem peças Disponíveis exige formulario["confirmar"] == "sim";
+    sem isso, lança ErroNegocio com erros["confirmar"] (nada é gravado).
 
     RN18: o estoque físico da loja é formado por peças que já voltaram de
     uma venda. Por isso toda peça da entrada manual nasce com 1 retorno: se
@@ -201,6 +280,19 @@ def dar_entrada(formulario, pode_informar_custo, ator, ip):
         if produto is None or not produto.ativo:
             raise ErroNegocio("Confira os campos destacados.",
                               {"produto_id": "Produto não encontrado ou inativo."})
+
+        # Prevenção de entrada repetida por engano: se o produto já tem peças
+        # Disponíveis, a entrada só é gravada com a confirmação explícita
+        # (campo "confirmar" = "sim"). A conferência é aqui no backend: sem o
+        # campo, nada é gravado, mesmo que alguém pule a tela de confirmação.
+        ja_disponiveis = (sessao.query(func.count(Peca.id))
+                          .filter(Peca.produto_id == produto.id, Peca.status == "disponivel").scalar())
+        if ja_disponiveis and formulario.get("confirmar") != "sim":
+            unidade = "unidade disponível" if ja_disponiveis == 1 else "unidades disponíveis"
+            raise ErroNegocio(
+                f"{produto.codigo_interno} já tem {ja_disponiveis} {unidade}. "
+                f"Confirmar entrada de mais {dados['quantidade']}?",
+                {"confirmar": "pendente"})  # a rota mostra o botão de confirmação
 
         custo = dados["custo"] or produto.custo_padrao  # RN05: o padrão é a sugestão
         momento = agora()  # todas as peças da entrada com a mesma hora

@@ -6,6 +6,7 @@ Rotas da T04 Estoque e da T05 Detalhe da peça (RF05, RF12, RF13, RF14).
 - POST /estoque/devolucao            → registra a devolução
 - GET  /estoque/pecas/{id}           → T05: dados e linha do tempo da peça
 - POST /estoque/pecas/{id}/condicao  → muda a condição / libera peça bloqueada
+- POST /estoque/pecas/{id}/estornar  → exclui peça lançada por engano na entrada
 - POST /estoque/pecas/{id}/balcao    → venda de balcão da peça (RF16)
 - POST /estoque/balcao/{id}/cancelar → cancela a venda de balcão (RN28)
 """
@@ -28,6 +29,8 @@ pode_devolver = exigir_permissao("registrar_devolucao")
 pode_mudar_condicao = exigir_permissao("alterar_condicao_peca")
 pode_vender_balcao = exigir_permissao("registrar_venda_balcao")
 pode_cancelar_balcao = exigir_permissao("cancelar_venda_balcao")
+# Estornar uma entrada exige a mesma permissão de DAR a entrada (Produtos → Entrada)
+pode_estornar = exigir_permissao("gerenciar_produtos")
 
 
 @router.get("")
@@ -149,8 +152,27 @@ def detalhe_peca(peca_id: int, request: Request, usuario: Usuario = Depends(pode
             "eventos": eventos if ve_detalhes else [],
             "ve_detalhes": ve_detalhes,
             "mudancas": estoque_service.mudancas_possiveis(peca.status),
+            # Cartão "Estornar entrada": só com a permissão e se a peça não tiver história
+            "pode_estornar": (tem_permissao(usuario, "gerenciar_produtos")
+                              and estoque_service.pode_estornar(peca.id)),
         },
     )
+
+
+@router.post("/pecas/{peca_id}/estornar")
+async def estornar(peca_id: int, request: Request, usuario: Usuario = Depends(pode_estornar)):
+    """Exclui uma peça lançada por engano na entrada (o service confere tudo de novo)."""
+    form = await request.form()
+    try:
+        dados = estoque_service.estornar_peca(peca_id, form.get("motivo", ""), usuario, ip_do_cliente(request))
+    except RegistroNaoEncontrado as erro:
+        raise HTTPException(status_code=404, detail=erro.mensagem)
+    except ErroNegocio as erro:
+        adicionar_mensagem(request, erro.mensagem, "erro")
+        return RedirectResponse(f"/estoque/pecas/{peca_id}", status_code=303)
+    adicionar_mensagem(request, f"Entrada estornada: peça {dados['id']} ({dados['codigo']} · {dados['nome']}) "
+                                "excluída do estoque. O registro ficou no log.")
+    return RedirectResponse("/estoque", status_code=303)
 
 
 @router.post("/pecas/{peca_id}/condicao")
