@@ -19,6 +19,7 @@ from app.mensagens import adicionar_mensagem
 from app.models import ORIGENS_ENVIO, STATUS_VENDA, Usuario
 from app.services import importacao_service, venda_service
 from app.services.erros import ErroNegocio, RegistroNaoEncontrado
+from app.services.planilha_vendas_ml import AVISO_DADOS_INCOMPLETOS
 from app.validations.cadastros import converter_id
 from app.validations.vendas import converter_data
 
@@ -125,6 +126,9 @@ async def importar(request: Request, usuario: Usuario = Depends(pode_importar)):
         texto += f" ({resumo['sem_cadastro']} com SKU sem cadastro)"
     texto += ". Veja o relatório no histórico de importações."
     adicionar_mensagem(request, texto, "aviso" if resumo["ignoradas"] else "sucesso")
+    if resumo["aviso_ml"]:
+        # Alerta separado e destacado: o relatório do ML veio com dados faltando
+        adicionar_mensagem(request, AVISO_DADOS_INCOMPLETOS, "aviso")
     return RedirectResponse("/vendas#importacoes", status_code=303)
 
 

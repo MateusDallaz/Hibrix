@@ -25,7 +25,7 @@ from app.services import cruzamento_service, venda_service
 from app.services.coleta_service import proximo_dia_coleta
 from app.services.erros import ErroNegocio
 from app.services.log_service import registrar_log
-from app.services.planilha_vendas_ml import converter_data_hora, ler_planilha_vendas
+from app.services.planilha_vendas_ml import AVISO_DADOS_INCOMPLETOS, converter_data_hora, ler_planilha_vendas
 from app.validations.cadastros import validar_codigo
 from app.validations.vendas import QUANTIDADE_MAXIMA, converter_numero_ml
 
@@ -87,7 +87,9 @@ def vendas_com_numero(sessao, numero):
 def importar_planilha(conteudo, nome_arquivo, conta_id, ator, ip):
     """
     Lê a planilha e grava tudo numa transação. Devolve um resumo para a tela:
-        {"importadas", "canceladas", "ignoradas", "interno", "drop", "sem_cadastro", "importacao_id"}
+        {"importadas", "canceladas", "ignoradas", "interno", "drop", "sem_cadastro",
+         "importacao_id", "aviso_ml"}
+    aviso_ml = True quando o ML avisou que o relatório veio com dados faltando.
     Erros que impedem a importação inteira (conta, formato, coluna) → ErroNegocio.
     """
     if not conta_id:
@@ -96,7 +98,7 @@ def importar_planilha(conteudo, nome_arquivo, conta_id, ator, ip):
         raise ErroNegocio("Escolha o arquivo da planilha.", {"arquivo": "Escolha o arquivo."})
 
     # Lê antes de abrir a transação: se o arquivo for rejeitado, nem toca no banco
-    data_relatorio, linhas = ler_planilha_vendas(conteudo, nome_arquivo)
+    data_relatorio, linhas, tem_aviso = ler_planilha_vendas(conteudo, nome_arquivo)
 
     with transacao() as sessao:
         conta = sessao.get(ContaML, conta_id)
@@ -171,6 +173,8 @@ def importar_planilha(conteudo, nome_arquivo, conta_id, ator, ip):
         importacao.qtd_importadas = importadas
         importacao.qtd_ignoradas = len(ignoradas)
         partes = []
+        if tem_aviso:  # fica guardado no relatório do histórico (RF15)
+            partes.append("Aviso: " + AVISO_DADOS_INCOMPLETOS)
         if canceladas:
             partes.append("Atualizadas:\n" + "\n".join(canceladas))
         if ignoradas:
@@ -185,7 +189,8 @@ def importar_planilha(conteudo, nome_arquivo, conta_id, ator, ip):
                       ip=ip)
 
         return {"importadas": importadas, "canceladas": len(canceladas),
-                "ignoradas": len(ignoradas), "importacao_id": importacao.id, **reserva}
+                "ignoradas": len(ignoradas), "importacao_id": importacao.id,
+                "aviso_ml": tem_aviso, **reserva}
 
 
 # ===========================================================================

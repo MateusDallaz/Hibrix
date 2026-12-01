@@ -65,6 +65,23 @@ na previsão. A …011 tem data limite mais próxima e fica com a peça primeiro
 A coluna W se chama "Código" em vez de "SKU". A planilha é **rejeitada inteira**,
 nada é gravado, e a mensagem mostra a coluna que falta (RN21).
 
+## 4. `vendas-teste-aviso.xlsx` — aviso do ML e situações sem data
+
+O relatório traz a linha de aviso "Não foi possível exibir alguns dados..." antes da
+data, então a data desce para a linha 5 e o cabeçalho para a linha 7. A planilha é
+**importada normalmente** e a tela mostra um alerta para exportar de novo (reimportar
+não duplica nada, RN06). O aviso também fica no relatório do histórico.
+
+Resultado esperado: **5 importadas, 0 ignoradas**, mais o alerta.
+
+| Venda (final) | Estado | Data limite | Regra |
+|---|---|---|---|
+| …020 | Informe a NF-e já emitida | Próximo dia de coleta | RN12 |
+| …021 | Pronto para coleta | Hoje (data do relatório) | — |
+| …022 | Etiqueta impressa | Hoje | — |
+| …023 | Etiqueta pronta para impressão | Hoje | — |
+| …024 | Envio reagendado (SKU ZZ9999) | Hoje, drop "SKU sem cadastro" | RN07 |
+
 ## Importar de novo do zero
 
 Se as vendas já estiverem cadastradas, a planilha 1 não cria nada (RN06). Para repetir

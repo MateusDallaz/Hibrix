@@ -6,21 +6,30 @@ Quem grava é o importacao_service.py. Separar as duas coisas deixa cada
 parte mais fácil de testar e de explicar.
 
 Como é o relatório do ML (seção 11 do planejamento):
-- linhas 1 a 5: cabeçalho do relatório. A linha 4 traz a data em que ele foi
+- primeiras linhas: cabeçalho do relatório, com a linha da data em que ele foi
   gerado: "Status das suas vendas em 27 de novembro de 2026, às 09:34 hs.";
-- linha 6: nomes das colunas; dados a partir da linha 7;
+- depois, a linha com os nomes das colunas (começa com "N.º de venda") e,
+  logo abaixo dela, os dados;
 - não existe coluna de data limite: ela é deduzida do texto do Estado e da
   Descrição do status (função interpretar_situacao). O texto muda conforme a
   forma de envio da conta: "coleta do dia..." (coleta do ML) ou "Para enviar
   no dia..." (Correios). Vendas de qualquer data são importadas; a reserva
   das peças continua só para o próximo dia de coleta (RN34).
 
+Por que as linhas da data e do cabeçalho são PROCURADAS e não fixas?
+Normalmente a data fica na linha 4 e o cabeçalho na 6. Mas às vezes o ML
+coloca uma linha extra de aviso ("Não foi possível exibir alguns dados...")
+e tudo desce uma linha. Por isso a função achar_linhas_do_relatorio procura
+as duas nas primeiras 15 linhas. Se o aviso existir, a planilha é importada
+mesmo assim e a tela mostra um alerta para exportar de novo (reimportar não
+duplica nada: RN06).
+
 Por que as colunas são achadas PELO NOME e não pela posição?
 O ML monta o relatório com colunas diferentes dependendo da conta. Na
 "CS Peças (Conta 01)", por exemplo, não existe a coluna "Depósito" e surge
 outra entre "SKU" e "Forma de entrega"; com posição fixa, "Estado" caía na
 coluna errada e o arquivo era rejeitado. Por isso a função mapear_colunas
-procura cada nome na linha 6 e guarda em qual coluna ele está.
+procura cada nome na linha do cabeçalho e guarda em qual coluna ele está.
 
 Nomes repetidos: vale a PRIMEIRA ocorrência, da esquerda para a direita.
 - "Estado": o 1º é o status da venda; o 2º é a UF do endereço do comprador
@@ -38,12 +47,17 @@ from datetime import date, datetime, timedelta
 
 import openpyxl
 
+from app.services.coleta_service import proximo_dia_coleta
 from app.services.erros import ErroNegocio
 
-LINHA_DATA_RELATORIO = 4
-LINHA_CABECALHO = 6
+# Quantas linhas do topo são examinadas atrás da data e do cabeçalho
+LINHAS_PROCURADAS = 15
+TEXTO_LINHA_DATA = "status das suas vendas em"
+TEXTO_AVISO_ML = "não foi possível exibir alguns dados"
+AVISO_DADOS_INCOMPLETOS = ("O ML avisou que alguns dados não foram exibidos neste relatório. "
+                           "Se faltar alguma venda, exporte o relatório de novo e importe outra vez.")
 
-# Os 8 campos obrigatórios: campo → nome da coluna na linha 6
+# Os 8 campos obrigatórios: campo → nome da coluna na linha do cabeçalho
 COLUNAS = {
     "pedido": "N.º de venda",
     "data_venda": "Data de venda",
@@ -117,23 +131,58 @@ def texto(linha, indice):
     return str(v).strip()
 
 
-# ===========================================================================
-# ACHAR AS COLUNAS PELO NOME (RN21: falta coluna → rejeita o arquivo inteiro)
-# ===========================================================================
 def normalizar_nome(nome):
     """' Descrição  do STATUS ' → 'descrição do status' (sem diferença de maiúsculas e espaços)."""
     return " ".join(str(nome or "").split()).lower()
 
 
-def mapear_colunas(linhas):
+def texto_da_linha(linha):
+    """Junta as células preenchidas de uma linha num texto só, em minúsculas."""
+    return normalizar_nome(" ".join(str(v) for v in linha if v not in (None, "")))
+
+
+# ===========================================================================
+# ACHAR AS LINHAS DA DATA E DO CABEÇALHO (podem descer por causa do aviso do ML)
+# ===========================================================================
+def achar_linhas_do_relatorio(linhas):
     """
-    Lê a linha 6 e devolve {campo: índice da coluna} para os 8 campos de COLUNAS.
+    Procura nas primeiras LINHAS_PROCURADAS linhas. Devolve uma tupla
+    (índice da linha da data, índice da linha do cabeçalho, tem_aviso),
+    com índices começando em 0. Os dados começam logo depois do cabeçalho.
+    Não achou a data ou o cabeçalho → ErroNegocio (arquivo rejeitado, RN21).
+    """
+    indice_cabecalho = None
+    for i, linha in enumerate(linhas[:LINHAS_PROCURADAS]):
+        # Cabeçalho: a 1ª coluna é "N.º de venda"
+        if linha and normalizar_nome(linha[0]) == normalizar_nome(COLUNAS["pedido"]):
+            indice_cabecalho = i
+            break
+    if indice_cabecalho is None:
+        raise ErroNegocio("Planilha rejeitada: não encontrei a linha do cabeçalho "
+                          "(a que começa com \"N.º de venda\"). Use o relatório de vendas "
+                          "exportado do ML, sem alterar as primeiras linhas.")
+
+    # A data e o aviso ficam ACIMA do cabeçalho
+    acima = [texto_da_linha(linha) for linha in linhas[:indice_cabecalho]]
+    indice_data = next((i for i, t in enumerate(acima) if TEXTO_LINHA_DATA in t), None)
+    if indice_data is None:
+        raise ErroNegocio("Planilha rejeitada: não encontrei a data do relatório "
+                          "(\"Status das suas vendas em ...\"). Use o relatório de vendas "
+                          "exportado do ML, sem alterar as primeiras linhas.")
+    tem_aviso = any(TEXTO_AVISO_ML in t for t in acima)
+    return indice_data, indice_cabecalho, tem_aviso
+
+
+# ===========================================================================
+# ACHAR AS COLUNAS PELO NOME (RN21: falta coluna → rejeita o arquivo inteiro)
+# ===========================================================================
+def mapear_colunas(cabecalho):
+    """
+    Recebe a linha do cabeçalho e devolve {campo: índice da coluna} para os
+    8 campos de COLUNAS.
     Nome repetido → fica a PRIMEIRA coluna (ver o comentário do topo do arquivo).
     Algum campo não encontrado → ErroNegocio listando os nomes que faltam (RN21).
     """
-    if len(linhas) < LINHA_CABECALHO:
-        raise ErroNegocio("A planilha não tem o cabeçalho do relatório de vendas do ML.")
-    cabecalho = linhas[LINHA_CABECALHO - 1]
 
     # nome da coluna → índice. Percorre da esquerda para a direita e não
     # sobrescreve um nome que já apareceu: assim fica a 1ª ocorrência.
@@ -170,18 +219,18 @@ def converter_data_hora(texto_data):
         return None
 
 
-def data_do_relatorio(linhas):
+def data_do_relatorio(linha):
     """
-    Data em que o relatório foi gerado (linha 4). Usada para "amanhã" e atrasadas.
+    Data em que o relatório foi gerado (linha achada por achar_linhas_do_relatorio).
+    Usada para "hoje", "amanhã" e atrasadas.
     O texto pode vir com prefixo e espaço duplo ("Vendas  Status das suas vendas
     em 29 de novembro de 2026, às 14:57 hs."): o regex procura a data em
     qualquer ponto do texto, então o que vem antes não atrapalha.
     """
-    celula = linhas[LINHA_DATA_RELATORIO - 1][0] if linhas[LINHA_DATA_RELATORIO - 1] else ""
-    data_hora = converter_data_hora(str(celula or ""))
+    data_hora = converter_data_hora(texto_da_linha(linha))
     if data_hora is None:
-        raise ErroNegocio("Não encontrei a data do relatório na linha 4. "
-                          "Use o relatório de vendas exportado do ML, sem alterar as primeiras linhas.")
+        raise ErroNegocio("Planilha rejeitada: a data do relatório (\"Status das suas vendas em ...\") "
+                          "está num formato que não reconheço.")
     return data_hora.date()
 
 
@@ -221,6 +270,19 @@ def interpretar_situacao(estado, descricao, forma_entrega, data_relatorio):
     if "full" in forma_entrega.lower():
         return "ignorar", "venda Full: o envio sai do centro de distribuição do ML, não da loja"
 
+    # Situações que o ML escreve só no Estado, sem data no texto. Vêm ANTES
+    # dos textos com data: a data limite delas é definida pela situação.
+    # "Informe a NF-e já emitida": só falta a nota (comunicação com o 2ERP);
+    # são encomendas do dia seguinte → próximo dia de coleta (RN12).
+    if "informe a nf-e" in estado_min:
+        return "importar", proximo_dia_coleta(data_relatorio)
+    # Pacote pronto ou etiqueta em andamento: sai hoje. "Envio reagendado":
+    # o ML reagenda quando a coleta dele passa antes do horário do
+    # fornecedor, e o envio sai no mesmo dia.
+    if any(t in estado_min for t in ("pronto para coleta", "etiqueta impressa",
+                                       "etiqueta pronta para impress", "envio reagendado")):
+        return "importar", data_relatorio
+
     achado = RE_COLETA_DO_DIA.search(tudo)
     if achado and achado.group(2) in MESES:
         data_limite = deduzir_ano(int(achado.group(1)), MESES[achado.group(2)], data_relatorio)
@@ -248,18 +310,23 @@ def interpretar_situacao(estado, descricao, forma_entrega, data_relatorio):
 # ===========================================================================
 def ler_planilha_vendas(conteudo, nome_arquivo):
     """
-    Devolve (data_do_relatorio, linhas_lidas). Cada linha lida é um dicionário:
+    Devolve (data_do_relatorio, linhas_lidas, tem_aviso).
+    Cada linha lida é um dicionário:
         numero_linha, pedido (texto), data_venda (texto), unidades, sku,
         pacote (True/False), acao, data_limite, motivo
+    tem_aviso = True se o ML avisou que alguns dados não foram exibidos.
     A validação de cada campo (número, SKU, quantidade) é feita no service,
     que também precisa do banco para conferir pedidos repetidos (RN06).
     """
     linhas = ler_linhas(conteudo, nome_arquivo)
-    col = mapear_colunas(linhas)  # {campo: índice}; só estas colunas são lidas (RN52)
-    data_relatorio = data_do_relatorio(linhas)
+    i_data, i_cabecalho, tem_aviso = achar_linhas_do_relatorio(linhas)
+    col = mapear_colunas(linhas[i_cabecalho])  # {campo: índice}; só estas colunas são lidas (RN52)
+    data_relatorio = data_do_relatorio(linhas[i_data])
 
     lidas = []
-    for numero, linha in enumerate(linhas[LINHA_CABECALHO:], start=LINHA_CABECALHO + 1):
+    # numero_linha é o número que aparece no Excel (começa em 1), para o relatório
+    primeira = i_cabecalho + 1
+    for numero, linha in enumerate(linhas[primeira:], start=primeira + 1):
         if not any(v not in (None, "") for v in linha):
             continue  # linha totalmente vazia (fim da planilha)
         acao, resultado = interpretar_situacao(
@@ -276,4 +343,4 @@ def ler_planilha_vendas(conteudo, nome_arquivo):
             "data_limite": resultado if acao == "importar" else None,
             "motivo": resultado if acao == "ignorar" else None,
         })
-    return data_relatorio, lidas
+    return data_relatorio, lidas, tem_aviso
