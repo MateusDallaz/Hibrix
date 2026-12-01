@@ -25,6 +25,12 @@
 {% if resumo %}
 <section class="cartao">
     <h2>Valor do estoque</h2>
+    {# O filtro "Fornecedor" da lista de peças vale também para este cartão #}
+    {% if filtros.fornecedor %}
+    {% set nome_filtro = (fornecedores | selectattr("id", "equalto", filtros.fornecedor) | map(attribute="nome") | first) or "fornecedor não encontrado" %}
+    <p class="ajuda">Mostrando só o fornecedor <strong>{{ nome_filtro }}</strong>.
+        <a href="/estoque?{{ {'busca': filtros.busca, 'status': filtros.status} | urlencode }}">Ver todos os fornecedores</a></p>
+    {% endif %}
     <div class="indicadores">
         <div class="indicador">
             <div class="indicador-rotulo">Total (disponíveis e reservadas)</div>
@@ -47,7 +53,8 @@
             <tbody>
                 {% for f in resumo.fornecedores %}
                 <tr>
-                    <td>{{ f.nome }}</td>
+                    {# O nome aplica o mesmo filtro da tela (mantém a busca e o status) #}
+                    <td><a href="/estoque?{{ {'fornecedor': f.id, 'busca': filtros.busca, 'status': filtros.status} | urlencode }}">{{ f.nome }}</a></td>
                     <td class="numero">{{ f.unidades }}</td>
                     <td class="numero">{{ f.valor | moeda }}</td>
                     <td class="numero">{{ f.avarias_unidades }}</td>
@@ -76,6 +83,7 @@
                 <option value="{{ f.id }}" {% if filtros.fornecedor == f.id %}selected{% endif %}>{{ f.nome }}</option>
                 {% endfor %}
             </select>
+            {% if mostra_custo %}<small class="ajuda">Vale também para o valor do estoque</small>{% endif %}
         </div>
         {# RN38: filtrar por status mostraria o motivo da indisponibilidade #}
         {% if ve_detalhes %}

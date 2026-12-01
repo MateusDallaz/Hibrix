@@ -43,26 +43,31 @@ def mudancas_possiveis(status):
 # ===========================================================================
 # VALOR DO ESTOQUE (RF14, RN20)
 # ===========================================================================
-def resumo_do_valor():
+def resumo_do_valor(fornecedor_id=None):
     """
     Devolve {"fornecedores": [...], "total": Decimal, "unidades": n,
              "avarias_total": Decimal, "avarias_unidades": n}.
     Uma consulta só, agrupando por fornecedor e status.
+    fornecedor_id: o mesmo filtro "Fornecedor" da lista de peças da T04.
+    Com ele, o total e a tabela mostram só esse fornecedor; None = todos.
     """
     with transacao() as sessao:
-        linhas = (
-            sessao.query(Fornecedor.nome, Peca.status, func.count(Peca.id), func.sum(Peca.custo))
+        consulta = (
+            sessao.query(Fornecedor.id, Fornecedor.nome, Peca.status, func.count(Peca.id), func.sum(Peca.custo))
             .join(Produto, Peca.produto_id == Produto.id)
             .join(Fornecedor, Produto.fornecedor_id == Fornecedor.id)
             .filter(Peca.status.in_(EM_ESTOQUE))
-            .group_by(Fornecedor.nome, Peca.status)
-            .all()
         )
+        if fornecedor_id:
+            consulta = consulta.filter(Produto.fornecedor_id == fornecedor_id)
+        linhas = consulta.group_by(Fornecedor.id, Fornecedor.nome, Peca.status).all()
 
     por_fornecedor = {}
-    for nome, status, quantidade, soma in linhas:
-        item = por_fornecedor.setdefault(nome, {"nome": nome, "valor": Decimal("0"), "unidades": 0,
-                                               "avarias_valor": Decimal("0"), "avarias_unidades": 0})
+    for forn_id, nome, status, quantidade, soma in linhas:
+        # O id vai junto para o nome virar link do filtro na tela
+        item = por_fornecedor.setdefault(forn_id, {"id": forn_id, "nome": nome,
+                                                  "valor": Decimal("0"), "unidades": 0,
+                                                  "avarias_valor": Decimal("0"), "avarias_unidades": 0})
         soma = Decimal(soma or 0)
         if status in CONTAM_NO_VALOR:
             item["valor"] += soma

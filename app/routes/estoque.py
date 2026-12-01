@@ -53,7 +53,9 @@ def estoque(request: Request, usuario: Usuario = Depends(pode_ver)):
             "usuario": usuario,
             "ve_detalhes": ve_detalhes,
             # RN27: o resumo de valor só é calculado para quem pode ver custos
-            "resumo": estoque_service.resumo_do_valor() if tem_permissao(usuario, "ver_custos") else None,
+            # O filtro "Fornecedor" vale para a tela inteira: lista de peças E valor
+            "resumo": (estoque_service.resumo_do_valor(filtros["fornecedor"])
+                       if tem_permissao(usuario, "ver_custos") else None),
             "bloqueadas": estoque_service.quantidade_bloqueadas() if ve_detalhes else 0,
             "pecas": estoque_service.listar_pecas(filtros["fornecedor"], filtros["status"], filtros["busca"]),
             # Coluna "Disponíveis do produto": {produto_id: peças Disponíveis}, numa
