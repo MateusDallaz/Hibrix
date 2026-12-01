@@ -255,8 +255,21 @@ a:hover { color: var(--preto); }
 .erro-campo { color: var(--vermelho-texto); font-size: 0.85rem; }
 .acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 
-/* Barra de filtros acima das tabelas */
-.filtros { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 16px; }
+/* Barra de filtros acima das tabelas.
+   Alinhada pelo TOPO: um texto de ajuda embaixo de um campo (ex.: Fornecedor na
+   T04) só aumenta aquele campo, sem empurrar os outros. Para o botão ficar na base
+   das caixas, rótulo, caixas e botão têm altura fixa e o botão desce exatamente a
+   altura do rótulo + o espaço entre rótulo e caixa (gap de 4px do .campo). */
+.filtros { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; margin-bottom: 16px; }
+.filtros .campo label { line-height: 1.25rem; }
+.filtros .campo input,
+.filtros .campo select,
+.filtros > .botao { height: 2.75rem; }
+.filtros > .botao {
+    margin-top: calc(1.25rem + 4px);
+    display: inline-flex;   /* centraliza o texto também nos links com cara de botão */
+    align-items: center;
+}
 
 /* Tabelas: a .tabela-rolagem deixa a tabela rolar de lado no celular */
 .tabela-rolagem { overflow-x: auto; }

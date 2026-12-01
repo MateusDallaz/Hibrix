@@ -228,6 +228,21 @@ document.querySelectorAll("table[data-ordenavel]").forEach(function (tabela) {
     });
 });
 
+// Contorno de foco só para o teclado nos títulos clicáveis --------------------
+// O CSS já usa :focus-visible (o contorno não aparece no clique do mouse). Mas,
+// se depois do clique a pessoa aperta uma tecla (seta para rolar a página, por
+// exemplo), o navegador passa a tratar aquele foco como "de teclado" e o
+// contorno aparece no título. Por isso, depois de um clique de MOUSE, o botão
+// solta o foco. No teclado (Tab + Enter/Espaço) o navegador manda o clique com
+// evento.detail = 0: aí o foco continua no botão e o contorno aparece, como deve
+// (acessibilidade).
+document.addEventListener("click", function (evento) {
+    var botao = evento.target.closest(".botao-retratil, .botao-ordenar");
+    if (botao && evento.detail > 0) {
+        botao.blur();
+    }
+});
+
 // 7. Cartões retráteis -------------------------------------------------------
 // Todo <section class="cartao"> cujo primeiro elemento é um <h2> pode ser
 // aberto e fechado clicando no título. Os cartões de login e de erro
