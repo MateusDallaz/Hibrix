@@ -13,6 +13,10 @@ Como funciona:
 - Limite contra abuso: no máximo 3 pedidos por IP em 1 hora, contados na
   tabela de logs (como a RN49 conta os erros de login). Passou disso, a pessoa
   vê uma mensagem genérica e a tentativa vai para o log de segurança.
+- Erro inesperado do banco ao gravar (qualquer IntegrityError que NÃO seja o
+  e-mail duplicado, código 1062): vai para o log de segurança
+  ("cadastro_erro") e para o log do servidor, e a pessoa vê uma mensagem de
+  erro genérica. Nunca um "sucesso" falso.
 - RN52: a senha nunca vai para o log; só e-mail e IP.
 """
 from datetime import timedelta
@@ -32,8 +36,14 @@ MAX_CADASTROS_POR_IP = 3
 JANELA_CADASTROS = timedelta(hours=1)
 
 MSG_CORRIJA = "Confira os campos destacados."
-MSG_ENVIADO = "Cadastro enviado. Aguarde a aprovação de um administrador."
+# Serve para e-mail novo E para e-mail repetido, sem prometer o que não aconteceu
+MSG_ENVIADO = ("Pedido recebido. Se este e-mail ainda não tiver cadastro, ele ficará aguardando "
+               "a aprovação de um administrador. Se você já tem conta, faça login ou fale com o "
+               "administrador.")
 MSG_LIMITE = "Não foi possível enviar o cadastro agora. Tente novamente mais tarde."
+MSG_FALHA = "Não foi possível registrar o cadastro por um erro no sistema. Avise o administrador."
+
+ERRO_MYSQL_DUPLICADO = 1062  # "Duplicate entry": violou um índice único (aqui, o e-mail)
 
 
 def passou_do_limite(sessao, ip) -> bool:
@@ -52,11 +62,31 @@ def passou_do_limite(sessao, ip) -> bool:
     return pedidos >= MAX_CADASTROS_POR_IP
 
 
+def registrar_falha(email, ip, codigo, erro):
+    """
+    Guarda o erro inesperado do banco no log de segurança e no log do servidor.
+    É uma transação NOVA: a do cadastro já foi desfeita (rollback) pelo erro,
+    e nada foi gravado, então aqui só existe o registro da falha.
+    Só vai a mensagem do MySQL (ex.: "Column 'perfil_id' cannot be null"),
+    nunca os valores enviados: nada de senha nem hash (RN52).
+    """
+    mensagem = str(erro.orig.args[1])[:300] if len(getattr(erro.orig, "args", ())) > 1 else ""
+    print(f"[cadastro] erro {codigo} do banco ao gravar o cadastro de {email}: {mensagem}")
+    try:
+        with transacao() as sessao:
+            registrar_log(sessao, "seguranca", "cadastro_erro", nivel="critico",
+                          email_tentado=email, ip=ip,
+                          detalhes=f"erro {codigo} do banco; nada foi gravado: {mensagem}")
+    except Exception as erro_log:
+        # Se nem o log puder ser gravado (banco fora do ar), fica o print acima
+        print(f"[cadastro] também não foi possível gravar o log: {erro_log}")
+
+
 def solicitar_cadastro(formulario, ip):
     """
     Recebe o formulário da tela /cadastro (nome, email, senha, confirmacao).
     Deu certo (ou e-mail repetido): não devolve nada; a rota mostra MSG_ENVIADO.
-    Campos inválidos ou limite: lança ErroNegocio.
+    Campos inválidos, limite ou erro do banco: lança ErroNegocio.
     """
     dados, erros = validar_autocadastro(
         formulario.get("nome"), formulario.get("email"),
@@ -95,10 +125,16 @@ def solicitar_cadastro(formulario, ip):
                 registrar_log(sessao, "seguranca", "cadastro_solicitado", usuario_id=novo.id,
                               email_tentado=email, entidade="usuarios", entidade_id=novo.id,
                               detalhes="aguardando aprovação", ip=ip)
-    except IntegrityError:
-        # Caso raro: dois envios do mesmo e-mail ao mesmo tempo. O outro já
-        # criou o usuário; a resposta continua a mesma.
-        pass
+    except IntegrityError as erro:
+        # O MySQL manda o código do erro em erro.orig.args[0]
+        codigo = erro.orig.args[0] if getattr(erro.orig, "args", None) else None
+        if codigo != ERRO_MYSQL_DUPLICADO:
+            # Qualquer outro problema (ex.: coluna obrigatória vazia, erro 1048)
+            # NÃO pode virar um "sucesso" falso: registra e avisa o usuário.
+            registrar_falha(email, ip, codigo, erro)
+            raise ErroNegocio(MSG_FALHA)
+        # 1062: dois envios do mesmo e-mail ao mesmo tempo. O outro já criou
+        # o usuário; a resposta continua a mesma (proteção contra enumeração).
 
     # Lançado FORA do "with" para o log da tentativa barrada ser gravado
     # (dentro, o transacao() faria rollback), igual ao auth_service.

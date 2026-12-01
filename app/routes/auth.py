@@ -93,8 +93,13 @@ async def enviar_cadastro(request: Request):
         # A senha e a confirmação nunca voltam para a página
         form.pop("senha", None)
         form.pop("confirmacao", None)
-        # 429 = muitas requisições (limite por IP); 400 = campo inválido
-        status = 429 if erro.mensagem == cadastro_service.MSG_LIMITE else 400
+        # 429 = muitas requisições (limite por IP); 500 = erro do sistema; 400 = campo inválido
+        if erro.mensagem == cadastro_service.MSG_LIMITE:
+            status = 429
+        elif erro.mensagem == cadastro_service.MSG_FALHA:
+            status = 500
+        else:
+            status = 400
         return mostrar_cadastro(request, form, erro.erros, erro.mensagem, status)
 
     # Mesma resposta para cadastro novo e e-mail repetido (cadastro_service)
