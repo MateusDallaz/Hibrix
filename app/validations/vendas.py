@@ -6,6 +6,7 @@ O pedido repetido (RN06) é conferido no service, porque depende do banco.
 """
 from datetime import date, datetime
 
+from app.models import STATUS_VENDA
 from app.validations.cadastros import converter_id, limpar_texto, validar_codigo
 
 MAIOR_BIGINT = 9223372036854775807  # maior número que cabe na coluna BIGINT
@@ -90,3 +91,34 @@ def validar_venda_manual(formulario):
         "conta_ml_id": conta_ml_id,
     }
     return dados, erros
+
+
+# ===========================================================================
+# EDIÇÃO EM MASSA NA T02 (avançar várias vendas de uma vez)
+# ===========================================================================
+MAXIMO_EM_MASSA = 200  # limite de vendas por envio do formulário
+
+
+def validar_selecao_em_massa(valores):
+    """
+    Cada caixa marcada manda "id:status_visto" (ex.: "123:pendente"): o id da
+    venda e o status que a tela mostrava, para o service recusar a venda que
+    mudou enquanto a tela estava aberta.
+    Devolve (itens, erro): itens = [(id, status_visto)], sem repetidos e na
+    ordem da tela; erro = texto quando a seleção inteira é inválida.
+    """
+    if not valores:
+        return [], "Selecione pelo menos uma venda."
+    if len(valores) > MAXIMO_EM_MASSA:
+        return [], f"Selecione no máximo {MAXIMO_EM_MASSA} vendas de cada vez."
+
+    itens, vistos = [], set()
+    for valor in valores:
+        id_texto, _, status = limpar_texto(valor).partition(":")
+        if not (id_texto.isascii() and id_texto.isdigit()) or int(id_texto) < 1 or status not in STATUS_VENDA:
+            return [], "Seleção inválida. Recarregue a página e tente de novo."
+        venda_id = int(id_texto)
+        if venda_id not in vistos:  # a mesma venda marcada duas vezes conta uma só
+            vistos.add(venda_id)
+            itens.append((venda_id, status))
+    return itens, None

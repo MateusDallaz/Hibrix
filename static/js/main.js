@@ -16,6 +16,8 @@
 //   data-sem-ordenar        no <th>: aquela coluna não ordena
 //   data-valor="..."        no <td>: valor usado na ordenação no lugar do texto
 //   (sem atributo)          <section class="cartao"> com <h2>: abre/fecha pelo título (seção 7)
+//   data-barra-massa        no <form> da edição em massa da T02 (seção 8)
+//   data-selecionar-todas   no <input> do cabeçalho: marca as caixas só daquela tabela
 
 // 1. Menu lateral no celular ------------------------------------------------
 document.querySelectorAll("[data-alternar-menu]").forEach(function (botao) {
@@ -313,3 +315,63 @@ document.querySelectorAll("section.cartao:not(.cartao-estreito)").forEach(functi
         gravarEstado(chave, abrir ? null : "fechado");
     });
 });
+
+// 8. Edição em massa na T02 (envios.html) -------------------------------------
+// Só ajuda na tela: conta as caixas marcadas, liga "selecionar todas" de cada
+// tabela e avisa quando um pacote foi marcado pela metade. Quem decide o que
+// avança é o backend (rota /envios/avancar-em-massa), que confere tudo de novo.
+var barraMassa = document.querySelector("[data-barra-massa]");
+if (barraMassa) {
+    var caixasVenda = document.querySelectorAll('input[name="vendas"][form="form-massa"]');
+
+    function atualizarBarra() {
+        var marcadas = Array.prototype.filter.call(caixasVenda, function (c) { return c.checked; });
+
+        // Contador, botão e a pergunta de confirmação com o número certo
+        var texto = marcadas.length === 0 ? "Nenhuma venda selecionada"
+            : marcadas.length + (marcadas.length === 1 ? " venda selecionada" : " vendas selecionadas");
+        barraMassa.querySelector("[data-contador]").textContent = texto;
+        barraMassa.querySelector("[data-botao-massa]").disabled = marcadas.length === 0;
+        barraMassa.dataset.confirmar = "Avançar " + texto.replace(" selecionadas", "").replace(" selecionada", "")
+            + " para a próxima etapa?";
+
+        // "Selecionar todas" de cada tabela: marcada, desmarcada ou "pela metade"
+        document.querySelectorAll("[data-selecionar-todas]").forEach(function (todas) {
+            var daTabela = todas.closest("table").querySelectorAll('input[name="vendas"]');
+            var quantas = Array.prototype.filter.call(daTabela, function (c) { return c.checked; }).length;
+            todas.checked = daTabela.length > 0 && quantas === daTabela.length;
+            todas.indeterminate = quantas > 0 && quantas < daTabela.length;
+        });
+
+        // Aviso (não bloqueia): pacote com só parte das vendas marcada. Vendas do
+        // mesmo pacote (pack_id) saem na mesma caixa, então costumam avançar juntas.
+        var porPacote = {};
+        caixasVenda.forEach(function (c) {
+            if (!c.dataset.pacote) { return; }
+            var p = porPacote[c.dataset.pacote] || (porPacote[c.dataset.pacote] = {total: 0, marcadas: 0});
+            p.total += 1;
+            if (c.checked) { p.marcadas += 1; }
+        });
+        var pela_metade = Object.keys(porPacote).filter(function (pacote) {
+            var p = porPacote[pacote];
+            return p.marcadas > 0 && p.marcadas < p.total;
+        });
+        var aviso = barraMassa.querySelector("[data-aviso-pacote]");
+        aviso.hidden = pela_metade.length === 0;
+        aviso.textContent = pela_metade.length === 0 ? ""
+            : "Atenção: só parte das vendas do pacote " + pela_metade.join(", ")
+              + " está selecionada. Vendas do mesmo pacote saem na mesma caixa.";
+    }
+
+    // "Selecionar todas" marca/desmarca só as caixas da SUA tabela
+    document.querySelectorAll("[data-selecionar-todas]").forEach(function (todas) {
+        todas.addEventListener("change", function () {
+            todas.closest("table").querySelectorAll('input[name="vendas"]').forEach(function (c) {
+                c.checked = todas.checked;
+            });
+            atualizarBarra();
+        });
+    });
+    caixasVenda.forEach(function (c) { c.addEventListener("change", atualizarBarra); });
+    atualizarBarra();
+}

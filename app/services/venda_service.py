@@ -18,8 +18,9 @@ from sqlalchemy import or_
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.database import transacao
-from app.datas import agora
+from app.datas import agora, hoje
 from app.models import Alocacao, ContaML, Importacao, Venda
+from app.rotulos import rotulo
 from app.services import cruzamento_service
 from app.services.coleta_service import proximo_dia_coleta
 from app.services.erros import ErroNegocio, RegistroNaoEncontrado
@@ -78,13 +79,25 @@ def listar_contas_ativas():
         return sessao.query(ContaML).filter(ContaML.ativa.is_(True)).order_by(ContaML.apelido).all()
 
 
-def lista_de_envios(dia_coleta, com_previsao):
+def contar_volumes(vendas_internas):
+    """Volumes: vendas do mesmo pacote (pack_id) vão na mesma caixa."""
+    return len({venda.pack_id or venda.pedido_ml for venda in vendas_internas})
+
+
+def lista_de_envios(dia_coleta, com_previsao, dia_de_hoje=None):
     """
     Dados da T02 (RF10, RN12):
     - envios: vendas não enviadas com data limite até o dia de coleta,
-      incluindo as atrasadas, separadas por origem;
+      incluindo as atrasadas, separadas por DIA e, dentro do dia, por origem:
+        "hoje"   → data limite até hoje (inclui as atrasadas);
+        "amanha" → data limite depois de hoje e até o dia de coleta (o dia
+                   escolhido na tela, que pode não ser amanhã em feriado).
+      Cada venda aparece num dia só. A separação é só para exibir: a reserva
+      (reservar_para_coleta) continua valendo para tudo até o dia de coleta.
     - previsao: vendas dos dias seguintes com a previsão interno/drop (RN34).
+    dia_de_hoje: só para os testes; o padrão é hoje() (horário de Brasília).
     """
+    dia_de_hoje = dia_de_hoje or hoje()
     with transacao() as sessao:
         da_coleta = carregar_vendas(sessao.query(Venda)).filter(
             Venda.canal == "ml",
@@ -109,14 +122,27 @@ def lista_de_envios(dia_coleta, com_previsao):
             and cruzamento_service.encontrar_produto(sessao, venda.sku_venda) is not None
         )
 
-    blocos = {"interno": [], "drop": [], "a_definir": []}
+    # dia → origem → vendas (a ordem de prioridade da consulta é mantida)
+    dias = {dia: {"interno": [], "drop": [], "a_definir": []} for dia in ("hoje", "amanha")}
     for venda in da_coleta:
-        blocos[venda.origem_envio].append(venda)
+        dia = "hoje" if venda.data_limite_envio <= dia_de_hoje else "amanha"
+        dias[dia][venda.origem_envio].append(venda)
 
-    # Volumes: vendas do mesmo pacote (pack_id) vão na mesma caixa
-    volumes = {venda.pack_id or venda.pedido_ml for venda in blocos["interno"]}
-    return {"blocos": blocos, "volumes_internos": len(volumes), "previsao": previsao,
-            "drops_com_cadastro_novo": drops_com_cadastro_novo}
+    for blocos in dias.values():
+        blocos["total"] = len(blocos["interno"]) + len(blocos["drop"]) + len(blocos["a_definir"])
+        blocos["volumes"] = contar_volumes(blocos["interno"])
+
+    internas = dias["hoje"]["interno"] + dias["amanha"]["interno"]
+    return {
+        "dias": dias,
+        # Topo da tela: tudo o que ainda não saiu vai na próxima coleta (hoje + amanhã)
+        "volumes_internos": contar_volumes(internas),
+        "total_interno": len(internas),
+        "total_drop": len(dias["hoje"]["drop"]) + len(dias["amanha"]["drop"]),
+        "total_a_definir": len(dias["hoje"]["a_definir"]) + len(dias["amanha"]["a_definir"]),
+        "previsao": previsao,
+        "drops_com_cadastro_novo": drops_com_cadastro_novo,
+    }
 
 
 # ===========================================================================
@@ -196,10 +222,36 @@ def buscar_venda(sessao, venda_id):
     return venda
 
 
-def avancar_status(venda_id, novo_status, ator, ip):
+def motivo_sem_proximo(venda):
+    """Por que esta venda não tem próximo status (texto curto para as mensagens)."""
+    if venda.status in ("enviada", "concluida"):
+        return f"já está {rotulo(venda.status)}"
+    if venda.status == "cancelada":
+        return "está cancelada"
+    if venda.origem_envio == "a_definir":
+        return "ainda está a definir: faça a reserva antes"
+    return f"não tem próxima etapa a partir de \"{rotulo(venda.status)}\""
+
+
+def avancar_status(venda_id, novo_status, ator, ip, status_visto=None):
+    """
+    Avança a venda para o próximo status (RF11, RN13: sem pular etapas).
+    - novo_status=None: usa o próximo da sequência (usado pela edição em massa).
+    - status_visto: o status que a tela mostrava. Se a venda mudou desde então
+      (outra pessoa avançou ou cancelou), recusa: assim uma venda nunca avança
+      duas etapas por causa de uma tela desatualizada.
+    A venda e o seu log vão na mesma transação (RN22, RN53).
+    """
     with transacao() as sessao:
         venda = buscar_venda(sessao, venda_id)
+        if status_visto is not None and venda.status != status_visto:
+            raise ErroNegocio(f"Pedido {venda.pedido_ml}: o status mudou para "
+                              f"\"{rotulo(venda.status)}\" enquanto a tela estava aberta.")
         esperado = proximo_status(venda)
+        if novo_status is None:
+            if esperado is None:
+                raise ErroNegocio(f"Pedido {venda.pedido_ml}: {motivo_sem_proximo(venda)}.")
+            novo_status = esperado
         if esperado is None or novo_status != esperado:
             raise ErroNegocio(
                 f"Pedido {venda.pedido_ml}: não é possível passar de "
@@ -216,6 +268,31 @@ def avancar_status(venda_id, novo_status, ator, ip):
                       entidade="vendas", entidade_id=venda.id,
                       detalhes=f"pedido {venda.pedido_ml}: {anterior} → {novo_status}", ip=ip)
         return venda
+
+
+def avancar_em_massa(itens, ator, ip):
+    """
+    Edição em massa da T02: avança cada venda para o PRÓXIMO status dela,
+    reaproveitando avancar_status (a mesma regra do botão de cada linha).
+    itens: lista de (venda_id, status_visto), já validada
+    (validations.vendas.validar_selecao_em_massa).
+
+    Cada venda vai na SUA transação, com o seu log (RN22, RN53): uma venda
+    que não pode avançar não desfaz as outras (resultado parcial).
+    Devolve (avancadas, falhas): avancadas = [pedido_ml],
+    falhas = [texto com o pedido e o motivo].
+    """
+    avancadas, falhas = [], []
+    for venda_id, status_visto in itens:
+        try:
+            venda = avancar_status(venda_id, None, ator, ip, status_visto)
+            avancadas.append(venda.pedido_ml)
+        except RegistroNaoEncontrado:
+            falhas.append(f"venda {venda_id} não encontrada")
+        except ErroNegocio as erro:
+            # A mensagem já vem como "Pedido 2000...: motivo."; tira o ponto final
+            falhas.append(erro.mensagem.rstrip("."))
+    return avancadas, falhas
 
 
 def cancelar_venda(venda_id, ator, ip):
