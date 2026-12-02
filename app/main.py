@@ -18,7 +18,7 @@ from app.routes import administracao, auth, cadastros, envios, estoque, paginas,
 if not config.SECRET_KEY:
     raise RuntimeError("Defina SECRET_KEY no arquivo .env antes de iniciar o Hibrix.")
 
-app = FastAPI(title="Hibrix", description="Gestão de estoque híbrido")
+app = FastAPI(title="Hibrix", description="Gestão de estoque híbrido", version=config.VERSAO)
 
 # Sessão de login guardada num cookie assinado com a SECRET_KEY
 app.add_middleware(

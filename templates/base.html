@@ -5,14 +5,17 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ titulo }} · Hibrix</title>
+    {# ?v={{ VERSAO }} (app/config.py) nos arquivos de static/: com a versão nova o endereço
+       muda e o navegador baixa o arquivo novo, sem usar o antigo do cache. A cada versão
+       nova, atualize VERSAO para os navegadores baixarem os arquivos novos. #}
     <!-- Ícone da aba do navegador -->
-    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', path='img/favicon.svg') }}">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', path='img/favicon.svg') }}?v={{ VERSAO }}">
     <!-- Fonte da logo: só a Montserrat ExtraBold (800) e só as letras de "hibri"
          (parâmetro text=), para baixar o mínimo. Sem internet, a logo usa a fonte do sistema. -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@800&text=hibri&display=swap">
-    <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}?v={{ VERSAO }}">
 </head>
 <body>
     <!-- Atalho para quem navega pelo teclado pular direto o menu -->
@@ -53,7 +56,7 @@
         Hibrix · Projeto final UC2/UC3 · Jovem Programador
     </footer>
 
-    <script src="{{ url_for('static', path='js/main.js') }}"></script>
+    <script src="{{ url_for('static', path='js/main.js') }}?v={{ VERSAO }}"></script>
     <!-- Cada página pode acrescentar o próprio script aqui -->
     {% block scripts %}{% endblock %}
 </body>

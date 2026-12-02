@@ -11,6 +11,13 @@ from dotenv import load_dotenv
 # Lê o arquivo .env (se existir) e coloca os valores nas variáveis de ambiente
 load_dotenv()
 
+# Versão do sistema. Vai no endereço do CSS, do JS e do favicon
+# (style.css?v=1.2.5, no templates/base.html). Os navegadores guardam esses
+# arquivos em cache: com um endereço novo, eles baixam a versão nova sem precisar
+# de Ctrl+F5. A cada versão nova, atualize VERSAO para os navegadores baixarem os
+# arquivos novos. Fica no código (e não no .env) porque muda junto com o código.
+VERSAO = "1.2.5"
+
 # Banco de dados (no servidor do curso o banco se chama dallazem_hibrix)
 DB_HOST = os.getenv("DB_HOST", "localhost")
 DB_PORT = int(os.getenv("DB_PORT", "3306"))

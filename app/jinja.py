@@ -8,9 +8,11 @@ Além dos templates, deixa algumas funções disponíveis em TODAS as páginas:
 - nivel_abaixo(usuario, nivel): para mostrar Editar/Inativar só onde a RN43 deixa
 - pegar_mensagens(request): mensagens de retorno (app/mensagens.py)
 - filtro "rotulo": código do banco → texto de tela (app/rotulos.py)
+- VERSAO: versão do sistema, usada no ?v= do CSS, do JS e do favicon (contra o cache)
 """
 from fastapi.templating import Jinja2Templates
 
+from app.config import VERSAO
 from app.dependencias import nivel_abaixo, tem_permissao
 from app.mensagens import pegar_mensagens
 from app.menu import itens_do_menu
@@ -19,6 +21,8 @@ from app.services.venda_service import pode_cancelar, proximo_status
 
 templates = Jinja2Templates(directory="templates")
 
+# Versão do sistema (app/config.py): vai no ?v= dos arquivos estáticos, contra o cache
+templates.env.globals["VERSAO"] = VERSAO
 templates.env.globals["itens_do_menu"] = itens_do_menu
 templates.env.globals["tem_permissao"] = tem_permissao
 templates.env.globals["nivel_abaixo"] = nivel_abaixo  # RN43: mostrar ações só onde pode
