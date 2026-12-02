@@ -19,7 +19,8 @@ Tempo estimado da demonstração completa: 35 a 40 minutos. Se o tempo for curto
    - crie `teste_hibrix` de novo no phpMyAdmin (utf8mb4_unicode_ci);
    - rode `python -m scripts.criar_banco`. Ele cria as tabelas, as 16 permissões, os 3 perfis, os fornecedores e o Desenvolvedor.
 4. Gere as planilhas com a data do dia: `python -m scripts.gerar_planilhas_teste`. São quatro: `vendas-teste-1`, `-2`, `-invalida` e `-aviso` (ver [modelos/LEIAME.md](modelos/LEIAME.md)).
-5. Suba o sistema: `python -m uvicorn app.main:app --reload`. No navegador, recarregue com **Ctrl+F5** para pegar o CSS e o JavaScript atuais.
+5. Suba o sistema: `python -m uvicorn app.main:app --reload`. O CSS e o JS são carregados com `?v=` da versão (`VERSAO` em `app/config.py`), então um F5 normal já pega os arquivos atuais.
+   - Se você **não** recriou o banco no passo 3, rode antes `sql/migracao_baixa_loja.sql` no `teste_hibrix` (coluna `vendas.baixa_loja_em`). O `criar_banco` só cria tabelas novas; ele não altera as que já existem.
 6. Logado como Desenvolvedor, prepare:
    - **Usuários:** um Administrador (`admin2@teste.com`) e um Vendedor (`vendedor@teste.com`). Use senhas com 1 caractere especial (RN48).
    - **Conta do ML:** `CONTA TESTE`, número `123456789`.
@@ -98,6 +99,19 @@ Em cada passo: o que fazer, o que deve aparecer e a regra que comprova.
 
 > Não existe cancelamento em massa, de propósito: cancelar libera peças e continua sendo uma decisão venda por venda (RN14).
 
+### 2.4.1 Canceladas: dar baixa no sistema da loja (T02)
+| Ação | Resultado esperado | Regra |
+|---|---|---|
+| Cancelar uma venda Pendente na T02 (botão Cancelar da linha) | As peças voltam a Disponível e a venda aparece em **"Canceladas: dar baixa no sistema da loja"**, com a data e a hora de agora | RN14, RN57 |
+| Mostrar que a venda …001 (cancelada pela `vendas-teste-2.xlsx`) também está lá | Cancelamento pela planilha entra na mesma lista | RN57 |
+| Clicar em "Baixa feita" e confirmar | Mensagem verde; a venda some da seção; volta para o mesmo dia | RF22, RN57 |
+| Clicar de novo pela outra aba (antes de recarregar) | Aviso amigável "já estava com a baixa registrada em …", sem erro e sem 2º log | RN57 |
+| Mostrar no phpMyAdmin `SELECT id, pedido_ml, status, baixa_loja_em FROM vendas WHERE status = 'cancelada';` | `baixa_loja_em` preenchida só na que teve baixa; o status continua "cancelada" | RN57 |
+| Log `venda_baixa_loja` | Pedido, quem e quando, gravado na mesma transação da baixa | RN53 |
+| Perfil sem "alterar status" (que veja os envios) | Vê a lista, sem o botão; se forçar o POST, 403 + log | RN24 |
+
+> Só aparecem as canceladas dos últimos 15 dias, para as antigas não lotarem a lista. Para mostrar isso, cite a regra e a consulta em `venda_service.canceladas_aguardando_baixa` (seção 3).
+
 ### 2.5 Venda de balcão (T04)
 | Ação | Resultado esperado | Regra |
 |---|---|---|
@@ -143,7 +157,7 @@ SELECT data_hora, tipo, nivel, acao, detalhes, ip
 FROM logs ORDER BY id DESC LIMIT 30;
 ```
 O que mostrar:
-- aparecem os acessos negados, o bloqueio, a importação, o cancelamento, a venda de balcão, o estorno (`peca_estornada`), os pedidos de cadastro e os avanços de status (RN51);
+- aparecem os acessos negados, o bloqueio, a importação, o cancelamento, a venda de balcão, o estorno (`peca_estornada`), os pedidos de cadastro, os avanços de status e as baixas no sistema da loja (`venda_baixa_loja`) (RN51);
 - nenhuma senha, token ou dado de comprador aparece (RN52);
 - nenhuma rota faz UPDATE ou DELETE em `logs` (RN50).
 
@@ -184,6 +198,8 @@ Padrão de todas as funcionalidades:
 | RN54 confirmação na entrada | `estoque_service.dar_entrada` (campo `confirmar`) |
 | RN55 estorno de peça | `estoque_service.motivo_para_nao_estornar`, `estornar_peca`; rota `/estoque/pecas/{id}/estornar` |
 | RN56 autocadastro | `app/services/cadastro_service.py` → `solicitar_cadastro`, `passou_do_limite`, `registrar_falha`; `usuario_service.aprovar_cadastro`, `recusar_cadastro` |
+| RN57 canceladas sem baixa | `venda_service.canceladas_aguardando_baixa` (`DIAS_PARA_BAIXA = 15`, data do log `venda_cancelada`), `registrar_baixa_loja`; rota `/envios/baixa-loja/{id}`; coluna `vendas.baixa_loja_em` (`sql/migracao_baixa_loja.sql`) |
+| Versão contra o cache do navegador | `app/config.py` → `VERSAO`; `app/jinja.py` (global); `templates/base.html` (`?v={{ VERSAO }}`) |
 
 **Tabelas (13, em `app/models.py`):**
 - perfis, permissoes, perfil_permissoes, usuarios;
@@ -220,6 +236,11 @@ Relacionamentos principais:
 - **No avanço em massa, por que a tela manda o status junto com o id?** Se outra pessoa já tivesse avançado a venda, ela andaria de novo e pularia uma etapa na prática. O backend recusa a venda que mudou (RN13).
 - **Por que cada venda do avanço em massa tem a sua transação?** Uma venda que não pode avançar não desfaz as outras (resultado parcial), e cada avanço tem o seu log (RN22, RN53).
 - **A separação Hoje/Amanhã mudou a reserva?** Não. É só exibição; a reserva continua valendo para tudo até o dia da coleta (RN35).
+- **Por que a data do cancelamento vem do log e não do `atualizado_em`?** O `atualizado_em` é preenchido pelo relógio do MySQL, que na AlwaysData está em UTC (3 horas à frente), e muda em qualquer alteração da venda. O log é gravado pelo Python com a hora de Brasília, e todo cancelamento (botão ou planilha) passa por `cancelar_na_sessao`, que grava esse log.
+- **Por que só os últimos 15 dias?** Já existiam canceladas antigas no banco, e elas lotariam a lista. A baixa no 2ERP é feita nos dias seguintes ao cancelamento.
+- **Por que uma coluna nova e não um status novo?** A venda continua cancelada: a baixa é só um controle da loja. Um status novo mudaria a sequência da RN13 e todas as consultas que usam "cancelada".
+- **Como a coluna foi criada no banco que já existia?** Por um script de migração (`sql/migracao_baixa_loja.sql`), com backup, ALTER TABLE, conferência e como desfazer, porque o `create_all` só cria tabelas novas.
+- **Para que serve o `?v=` no endereço do CSS e do JS?** O navegador guarda esses arquivos pelo endereço completo. Com a versão nova o endereço muda e ele baixa o arquivo novo, sem Ctrl+F5. A cada versão nova, atualizo `VERSAO` em `app/config.py`.
 
 ---
 
@@ -258,5 +279,6 @@ Relacionamentos principais:
 | T04: coluna "Disponíveis do produto" e filtro de fornecedor também no valor | Os vendedores precisavam ver a quantidade; ver o valor de um fornecedor só |
 | T02 separada em **Hoje / Amanhã / Próximos dias** | A lista única misturava atrasadas, de hoje e de amanhã |
 | RF11: **avanço de várias vendas de uma vez** | Agilizar a separação e o envio; cada venda anda só uma etapa |
+| **RF22 / RN57: canceladas para dar baixa no sistema da loja**, com a coluna nova `vendas.baixa_loja_em` | A loja precisa dar baixa no 2ERP de cada pedido cancelado e não tinha como saber quais já tinham sido baixados |
 
 > Essas mudanças estão no `docs/PLANEJAMENTO.md`. Confira antes da homologação se também estão no Miro.
