@@ -14,12 +14,12 @@ Regras das vendas do ML (RF08, RF10, RF11, RN06, RN11, RN13 a RN15).
 """
 from datetime import datetime, time, timedelta
 
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.database import transacao
 from app.datas import agora, hoje
-from app.models import Alocacao, ContaML, Importacao, Venda
+from app.models import Alocacao, ContaML, Importacao, Log, Venda
 from app.rotulos import rotulo
 from app.services import cruzamento_service
 from app.services.coleta_service import proximo_dia_coleta
@@ -293,6 +293,74 @@ def avancar_em_massa(itens, ator, ip):
             # A mensagem já vem como "Pedido 2000...: motivo."; tira o ponto final
             falhas.append(erro.mensagem.rstrip("."))
     return avancadas, falhas
+
+
+# ===========================================================================
+# CANCELADAS: BAIXA NO SISTEMA DA LOJA (2ERP) — seção da T02
+# ===========================================================================
+# Quando um pedido do ML é cancelado, a loja precisa dar baixa no 2ERP. O
+# Hibrix só controla QUAIS já tiveram baixa: não muda status nem peças.
+DIAS_PARA_BAIXA = 15  # canceladas mais antigas não aparecem (não lotam a lista)
+
+
+def canceladas_aguardando_baixa():
+    """
+    Vendas do ML canceladas nos últimos DIAS_PARA_BAIXA dias e ainda sem baixa.
+    Devolve [(venda, cancelada_em)], da mais recente para a mais antiga.
+
+    A data do cancelamento vem do log "venda_cancelada" (todo cancelamento,
+    pelo botão ou pela planilha, passa por cancelar_na_sessao e grava esse log).
+    É melhor que o atualizado_em da venda: o log é gravado com a hora de
+    Brasília pelo Python, e o atualizado_em usa o relógio do MySQL (UTC na
+    AlwaysData) e muda em qualquer alteração. Uma consulta só:
+
+        SELECT vendas.*, c.cancelada_em FROM vendas
+        JOIN (SELECT entidade_id, MAX(data_hora) AS cancelada_em FROM logs
+              WHERE acao = 'venda_cancelada' AND entidade = 'vendas'
+              GROUP BY entidade_id) c ON c.entidade_id = vendas.id
+        WHERE canal = 'ml' AND status = 'cancelada' AND baixa_loja_em IS NULL
+          AND c.cancelada_em >= agora - 15 dias
+        ORDER BY c.cancelada_em DESC
+    """
+    with transacao() as sessao:
+        cancelamentos = (
+            sessao.query(Log.entidade_id.label("venda_id"), func.max(Log.data_hora).label("cancelada_em"))
+            .filter(Log.acao == "venda_cancelada", Log.entidade == "vendas")
+            .group_by(Log.entidade_id)
+            .subquery()
+        )
+        return (
+            carregar_vendas(sessao.query(Venda, cancelamentos.c.cancelada_em))
+            .join(cancelamentos, cancelamentos.c.venda_id == Venda.id)
+            .filter(Venda.canal == "ml", Venda.status == "cancelada", Venda.baixa_loja_em.is_(None),
+                    cancelamentos.c.cancelada_em >= agora() - timedelta(days=DIAS_PARA_BAIXA))
+            .order_by(cancelamentos.c.cancelada_em.desc())
+            .all()
+        )
+
+
+def registrar_baixa_loja(venda_id, ator, ip):
+    """
+    Botão "Baixa feita": marca que a venda cancelada já teve baixa no 2ERP.
+    Devolve (venda, gravou). gravou = False quando a baixa já existia: não é
+    erro (outra pessoa pode ter clicado antes), a rota só avisa.
+    A marcação e o log vão na mesma transação (RN22, RN53).
+    """
+    with transacao() as sessao:
+        venda = buscar_venda(sessao, venda_id)  # só canal ML; senão "não encontrada"
+        if venda.status != "cancelada":
+            raise ErroNegocio(f"Pedido {venda.pedido_ml}: só venda cancelada recebe baixa "
+                              f"(está {rotulo(venda.status)}).")
+        if venda.baixa_loja_em is not None:
+            return venda, False
+
+        venda.baixa_loja_em = agora()  # horário de Brasília (app/datas.py)
+        registrar_log(sessao, "auditoria", "venda_baixa_loja", usuario_id=ator.id,
+                      entidade="vendas", entidade_id=venda.id,
+                      detalhes=f"pedido {venda.pedido_ml}: baixa no sistema da loja em "
+                               f"{venda.baixa_loja_em:%d/%m/%Y %H:%M} por {ator.nome}",
+                      ip=ip)
+        return venda, True
 
 
 def cancelar_venda(venda_id, ator, ip):

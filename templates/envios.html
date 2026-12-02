@@ -187,6 +187,51 @@
     {{ blocos_do_dia(dias.amanha, "para esta coleta") }}
 </section>
 
+{#
+    RF22/RN57: vendas do ML canceladas nos últimos dias que ainda faltam dar baixa
+    no sistema interno da loja (2ERP). É só um controle: não muda status nem peças
+    e não entra na edição em massa. A lista vem de venda_service.canceladas_aguardando_baixa.
+#}
+{% set pode_baixa = tem_permissao(usuario, "alterar_status_venda") %}
+<section class="cartao" id="canceladas">
+    <h2>Canceladas: dar baixa no sistema da loja ({{ canceladas | length }})</h2>
+    <p class="ajuda">Pedidos do ML cancelados nos últimos {{ dias_para_baixa }} dias que ainda não tiveram
+        baixa no sistema da loja.{% if pode_baixa %} Depois de dar a baixa lá, clique em "Baixa feita".{% endif %}</p>
+    {% if canceladas %}
+    <div class="tabela-rolagem">
+        <table class="tabela" data-ordenavel>
+            <thead>
+                <tr><th>Conta</th><th>Pedido</th><th>SKU da venda</th><th>Produto</th><th>Cancelada em</th>
+                    {% if pode_baixa %}<th>Ação</th>{% endif %}</tr>
+            </thead>
+            <tbody>
+                {% for v, cancelada_em in canceladas %}
+                <tr>
+                    <td>{{ v.conta_ml.apelido if v.conta_ml else "—" }}</td>
+                    <td>{{ v.pedido_ml }}</td>
+                    <td>{{ v.sku_venda or "—" }}</td>
+                    <td>{{ (v.produto.codigo_interno ~ " · " ~ v.produto.nome) if v.produto else "—" }}</td>
+                    {# data-valor: ordena pela data de verdade, não pelo texto dd/mm #}
+                    <td data-valor="{{ cancelada_em.isoformat() }}">{{ cancelada_em.strftime("%d/%m/%Y %H:%M") }}</td>
+                    {% if pode_baixa %}
+                    <td>
+                        <form method="post" action="/envios/baixa-loja/{{ v.id }}"
+                              data-confirmar="Confirmar que a baixa do pedido {{ v.pedido_ml }} já foi feita no sistema da loja?">
+                            <input type="hidden" name="data" value="{{ dia.isoformat() }}">
+                            <button type="submit" class="botao botao-pequeno">Baixa feita</button>
+                        </form>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+        {{ m.vazio("Nenhuma venda cancelada aguardando baixa.") }}
+    {% endif %}
+</section>
+
 {# RN34/RN38: previsão só para quem tem "ver previsões"; não reserva nada #}
 {% if com_previsao %}
 <section class="cartao">

@@ -245,6 +245,9 @@ class Venda(Base):
     criado_em = Column(DateTime, nullable=False, server_default=func.now())
     atualizado_em = Column(DateTime, nullable=False, server_default=func.now(),
                            onupdate=func.now())
+    # Venda do ML cancelada: quando foi dada baixa no sistema interno da loja (2ERP).
+    # Vazio = baixa ainda não feita (seção "Canceladas" da T02). Quem fez fica no log.
+    baixa_loja_em = Column(DateTime)
 
     produto = relationship("Produto")
     conta_ml = relationship("ContaML")

@@ -179,6 +179,7 @@ CREATE TABLE `vendas` (
   `usuario_id` int(11) DEFAULT NULL,
   `criado_em` datetime NOT NULL DEFAULT current_timestamp(),
   `atualizado_em` datetime NOT NULL DEFAULT current_timestamp(),
+  `baixa_loja_em` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `pedido_ml` (`pedido_ml`),
   KEY `produto_id` (`produto_id`),
