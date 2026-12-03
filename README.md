@@ -122,4 +122,10 @@ A IA (Claude) apoiou o planejamento, a revisão de código e a documentação. A
 
 ---
 
+## Link de acesso:
+
+https://dallazem.alwaysdata.net/
+
+---
+
 Desenvolvido por **Mateus** como projeto final do Jovem Programador — Fraiburgo, 2026.
